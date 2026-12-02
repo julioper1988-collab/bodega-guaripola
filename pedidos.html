@@ -629,7 +629,7 @@ function checkout(){
   if(!t.n){closeSheet();return;}
   $('box').innerHTML='<h2>Tu pedido <button class="x" onclick="closeSheet()" aria-label="Cerrar">✕</button></h2><div id="sh-lines">'+linesHtml()+'</div><div id="sh-sug">'+sugHtml()+'</div><div id="sh-tot">'+totHtml()+'</div>'+
     '<div class="h4">Tus datos</div><label>Nombre</label><input id="f-nom" class="in" autocomplete="name" value="'+esc(cli.nombre||'')+'">'+
-    '<label>Teléfono / WhatsApp</label><input id="f-tel" class="in" type="tel" autocomplete="tel" value="'+esc(cli.telefono||'')+'">'+
+    '<label>Teléfono / WhatsApp</label><input id="f-tel" class="in" type="tel" inputmode="tel" autocomplete="tel" placeholder="0981 123 456" value="'+esc(cli.telefono||'')+'"><div class="small" id="tel-ok" style="margin-top:4px">Te escribimos a este número para confirmar tu pedido.</div>'+
     '<div class="h4">¿Cómo querés recibirlo?</div><div id="sh-ent">'+entHtml()+'</div>'+
     '<div class="h4">¿Cómo pagás?</div><div id="sh-pago">'+pagoHtml()+'</div>'+
     '<label class="chk"><input type="checkbox" id="f-fact"'+(cli.ruc?' checked':'')+'> 🧾 Necesito factura</label>'+
@@ -687,6 +687,15 @@ function getUbi(){
     if($('cov-map')&&!$('cov-map').classList.contains('hide')){$('cov-map').classList.add('hide');verCobertura();}
   },e=>{if(hecho)return;hecho=true;clearTimeout(guard);fallo(e&&e.code===1?'No diste permiso de ubicación.':'No se pudo obtener la ubicación.');},{enableHighAccuracy:true,timeout:9000,maximumAge:0});
 }
+// Celular de Paraguay: 09XX XXX XXX (10 dígitos) o +595 9XX XXX XXX. Extranjero: con + y 8 a 15 dígitos.
+function telInfo(v){
+  const raw=String(v||'').trim(),d=raw.replace(/\D/g,'');
+  let py=null;
+  if(/^09\d{8}$/.test(d))py=d.slice(1);else if(/^5959\d{8}$/.test(d))py=d.slice(3);else if(/^9\d{8}$/.test(d)&&!raw.startsWith('+'))py=d;
+  if(py)return {ok:true,norm:'0'+py,ver:'0'+py.slice(0,3)+' '+py.slice(3,6)+' '+py.slice(6)};
+  if(raw.startsWith('+')&&!d.startsWith('595')&&d.length>=8&&d.length<=15)return {ok:true,norm:'+'+d,ver:'+'+d};
+  return {ok:false,msg:d.length<6?'Ingresá tu número de WhatsApp.':/^(0?9|5959)/.test(d)?'Revisá tu número: un celular tiene 10 dígitos (ej: 0981 123 456).':'Revisá tu número de WhatsApp (ej: 0981 123 456).'};
+}
 async function enviar(){
   const v=id=>($(id)?.value||'').trim();
   const body={nombre:v('f-nom'),telefono:v('f-tel'),entrega:ent,direccion:ent==='delivery'?v('f-dir'):'',ubicacion:ent==='delivery'?v('f-ubi'):'',metodo_pago:pago,paga_con:pago==='efectivo'?v('f-paga'):'',notas:v('f-notas'),
@@ -703,7 +712,7 @@ async function enviar(){
   if(has18()&&!body.mayor_edad){const e=$('sh-18');if(e){e.scrollIntoView({behavior:'smooth',block:'center'});bump(e);}err('Para pedir bebidas alcohólicas o cigarrillos tenés que confirmar que sos mayor de 18 años.');return;}
   if(body.factura&&!/^[0-9A-Za-z.]{3,15}(-[0-9])?$/.test(body.factura.ruc.replace(/\s/g,''))){err('Revisá el RUC para la factura (ej: 1234567-8).');return;}
   if(body.factura&&body.factura.razon.length<2){err('Ingresá el nombre o razón social para la factura.');return;}
-  if(body.telefono.replace(/\D/g,'').length<6){err('Ingresá tu teléfono.');return;}
+  {const ti=telInfo(body.telefono);if(!ti.ok){const e=$('f-tel');if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}err(ti.msg);return;}body.telefono=ti.norm;}
   if(ent==='delivery'&&!body.direccion){err('Ingresá la dirección.');return;}
   if(ent==='delivery'){const k=kmUbi(),zs=zonas();if(k!=null&&!zs.some(z=>Number(z.km)>=k)){err('Estás a '+kmTxt(k)+' km, fuera de nuestra zona de delivery. Elegí retiro en el local.');return;}}
   const b=$('sendBtn');b.disabled=true;b.textContent='Enviando…';$('f-err').textContent='';
@@ -815,7 +824,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='misBtn'){misPedidos();}
   else if(t.dataset.tk){rpc('pedidos_estado',{p_token:t.dataset.tk}).then(s=>{if(s&&s.estado)showDone({...s,token:t.dataset.tk},null);}).catch(()=>{});}
 });
-let telT=null;document.addEventListener('input',e=>{if(e.target.id==='f-tel'){clearTimeout(telT);telT=setTimeout(chkNuevo,500);}
+let telT=null;document.addEventListener('input',e=>{if(e.target.id==='f-tel'){const o=$('tel-ok'),ti=telInfo(e.target.value),n=e.target.value.replace(/\D/g,'').length;
+  if(o){o.style.color=ti.ok?'var(--ok)':n>=10?'var(--err)':'';o.textContent=ti.ok?'✓ Te escribimos al '+ti.ver:n>=10?ti.msg:'Te escribimos a este número para confirmar tu pedido.';}clearTimeout(telT);telT=setTimeout(chkNuevo,500);}
   if(e.target.id==='f-dir'&&ubiFuente==='guardada'&&!lsGet(LS_DIRS,[]).some(d=>d.dir===e.target.value&&d.ubi===$('f-ubi').value)){
     // escribió otra dirección: la ubicación guardada ya no corresponde
     $('f-ubi').value='';ubiFuente='';$('ubiBtn').textContent='📍 Compartir mi ubicación';$('sh-tot').innerHTML=totHtml();ubiInfo();}
