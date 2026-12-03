@@ -16469,6 +16469,7 @@ body:not(.con-mayorista) button[onclick^="setVTipo"]{display:none!important}
         '<div class="in3-card"><h3>Ventas por hora (hoy)</h3><div id="in3-horas"><div class="in3-vacio">Cargando…</div></div></div>'+
         '<div class="in3-card"><h3>Más vendidos hoy</h3><div id="in3-top"><div class="in3-vacio">Cargando…</div></div></div>'+
         '<div class="in3-card"><h3>Stock para revisar <a onclick="goTo(\'productos\')">Ver productos ›</a></h3><div id="in3-al" class="in3-al"></div></div>'+
+        '<div class="in3-card"><h3>Se venden bien y queda poco <small style="font-weight:500;color:var(--text3)">(últimos 14 días)</small></h3><div id="in3-rep"><div class="in3-vacio">Cargando…</div></div></div>'+
         '<div class="in3-card"><h3>Últimas ventas <a onclick="goTo(\'historial-ventas\')">Historial ›</a></h3><div id="in3-ult"><div class="in3-vacio">Cargando…</div></div></div>'+
       '</div>'+
       '<div class="in3-acc">'+acc('compras','<i class="bg-ico bg-ico-box"></i>','Compra')+acc('inventario','<i class="bg-ico bg-ico-list"></i>','Inventario')+acc('productos','<i class="bg-ico bg-ico-tag"></i>','Productos')+acc('clientes','<i class="bg-ico bg-ico-users"></i>','Clientes')+acc('caja','<i class="bg-ico bg-ico-cash"></i>','Caja')+acc('reportes','<i class="bg-ico bg-ico-chart"></i>','Reportes')+'</div>'+
@@ -16489,6 +16490,7 @@ body:not(.con-mayorista) button[onclick^="setVTipo"]{display:none!important}
     }catch(_){}
 
     if(!sb) return;
+    cargarReponer();
     var hoy=hoyPY(), semPas=masDias(hoy,-7), ahora=new Date(), haceSem=new Date(ahora.getTime()-7*864e5).toISOString();
     var cols='id,numero_venta,total_final,metodo_pago,monto_efectivo,cliente_nombre,created_at';
     var rc=await sb.from('bodega_caja').select('id,opened_at,usuario_apertura,apertura_efectivo').is('closed_at',null).order('opened_at',{ascending:false}).limit(1);
@@ -16558,9 +16560,36 @@ body:not(.con-mayorista) button[onclick^="setVTipo"]{display:none!important}
     var D=0,nD=0;det.forEach(function(d){if(delIds.indexOf(String(d.producto_id))>=0){D+=Number(d.cantidad||0)*Number(d.precio_unitario||0);nD++;}});
     if(D&&document.getElementById('in3-kpis'))pintarKPI(D,nD);
     var ag={};det.forEach(function(d){var a=ag[d.producto_id]||(ag[d.producto_id]={c:0,t:0});a.c+=Number(d.cantidad||0);a.t+=Number(d.cantidad||0)*Number(d.precio_unitario||0);});
-    var lista=Object.keys(ag).map(function(id){var p=(prodCache||[]).find(function(x){return String(x.id)===String(id);});return {n:p?p.nombre:'Producto',c:ag[id].c,t:ag[id].t};}).filter(function(x){return !/^delivery$/i.test(x.n);}).sort(function(a,b){return b.c-a.c;}).slice(0,6);
-    if(document.getElementById('in3-top')) top.innerHTML=lista.length?lista.map(function(x){return '<div class="in3-li"><span class="nm">'+e(x.n)+'</span><span>'+x.c+' uds · '+gs_(x.t)+'</span></div>';}).join(''):'<div class="in3-vacio">Sin datos.</div>';
+    var lista=Object.keys(ag).map(function(id){var p=(prodCache||[]).find(function(x){return String(x.id)===String(id);});return {n:p?p.nombre:'Producto',c:ag[id].c,t:ag[id].t,s:p?Number(p.stock)||0:null,m:p?Number(p.stock_minimo)||0:0};}).filter(function(x){return !/^delivery$/i.test(x.n);}).sort(function(a,b){return b.c-a.c;}).slice(0,6);
+    if(document.getElementById('in3-top')) top.innerHTML=lista.length?lista.map(function(x){var st=x.s==null?'':' · <b style="color:'+(x.s<=0?'var(--red)':(x.s<=Math.max(x.m,x.c)?'var(--amber)':'var(--green)'))+'">stock '+x.s+'</b>';return '<div class="in3-li"><span class="nm">'+e(x.n)+'</span><span>'+x.c+' uds · '+gs_(x.t)+st+'</span></div>';}).join(''):'<div class="in3-vacio">Sin datos.</div>';
   };
+  // Productos con buena rotación (14 días) y stock bajo: cobertura <= 5 días o bajo el mínimo
+  var repCache={t:0,ag:null};
+  async function cargarReponer(){
+    var box=function(){return document.getElementById('in3-rep');};
+    try{
+      if(!repCache.ag||Date.now()-repCache.t>6e5){
+        var desde=masDias(hoyPY(),-14), ids=[], ag={};
+        for(var o=0;o<30000;o+=1000){var rv=await sb.from('bodega_ventas').select('id').gte('fecha',desde).order('id').range(o,o+999);if(rv.error)throw rv.error;ids=ids.concat((rv.data||[]).map(function(v){return v.id;}));if((rv.data||[]).length<1000)break;}
+        for(var i=0;i<ids.length;i+=150){var q=await sb.from('bodega_ventas_detalle').select('producto_id,cantidad').in('venta_id',ids.slice(i,i+150));if(q.error)throw q.error;(q.data||[]).forEach(function(d){if(d.producto_id)ag[d.producto_id]=(ag[d.producto_id]||0)+(Number(d.cantidad)||0);});}
+        repCache={t:Date.now(),ag:ag};
+      }
+      var ag2=repCache.ag, lista=[];
+      (prodCache||[]).forEach(function(p){
+        if(p.activo===false||/^delivery$/i.test(String(p.nombre||'').trim()))return;
+        var v=ag2[p.id]||0; if(v<3)return;
+        var dia=v/14, s=Number(p.stock)||0, m=Number(p.stock_minimo)||0, cob=s/dia;
+        if(cob<=5||(m>0&&s<=m)) lista.push({n:p.nombre,s:s,dia:dia,cob:cob});
+      });
+      lista.sort(function(a,b){return a.cob-b.cob||b.dia-a.dia;});
+      var el=box(); if(!el) return;
+      el.innerHTML=lista.length?lista.slice(0,10).map(function(x){
+        var col=x.s<=0?'var(--red)':(x.cob<=2?'var(--red)':'var(--amber)');
+        var dTxt=x.s<=0?'agotado':'~'+(x.cob<1?'<1':Math.floor(x.cob))+' día'+(Math.floor(x.cob)===1?'':'s');
+        return '<div class="in3-li" onclick="goTo(\'compras\')"><span class="nm">'+e(x.n)+'</span><span>'+(x.dia>=10?Math.round(x.dia):x.dia.toFixed(1))+'/día · <b style="color:'+col+'">stock '+x.s+' · '+dTxt+'</b></span></div>';
+      }).join(''):'<div class="in3-vacio">Nada urgente: lo que más se vende tiene stock ✅</div>';
+    }catch(_){var el2=box();if(el2)el2.innerHTML='<div class="in3-vacio">No se pudo calcular.</div>';}
+  }
   try{ pages.inicio=window.renderInicio; pages.dashboard=window.renderInicio; }catch(_){}
 })();
 </script>
