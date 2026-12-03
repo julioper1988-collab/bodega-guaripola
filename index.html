@@ -16468,26 +16468,11 @@ body:not(.con-mayorista) button[onclick^="setVTipo"]{display:none!important}
       '<div class="in3-grid">'+
         '<div class="in3-card"><h3>Ventas por hora (hoy)</h3><div id="in3-horas"><div class="in3-vacio">Cargando…</div></div></div>'+
         '<div class="in3-card"><h3>Más vendidos hoy</h3><div id="in3-top"><div class="in3-vacio">Cargando…</div></div></div>'+
-        '<div class="in3-card"><h3>Stock para revisar <a onclick="goTo(\'productos\')">Ver productos ›</a></h3><div id="in3-al" class="in3-al"></div></div>'+
-        '<div class="in3-card"><h3>Se venden bien y queda poco <small style="font-weight:500;color:var(--text3)">(últimos 14 días)</small></h3><div id="in3-rep"><div class="in3-vacio">Cargando…</div></div></div>'+
         '<div class="in3-card"><h3>Últimas ventas <a onclick="goTo(\'historial-ventas\')">Historial ›</a></h3><div id="in3-ult"><div class="in3-vacio">Cargando…</div></div></div>'+
+        '<div class="in3-card"><h3>Se venden bien y queda poco <small style="font-weight:500;color:var(--text3)">(últimos 14 días)</small></h3><div id="in3-rep"><div class="in3-vacio">Cargando…</div></div></div>'+
       '</div>'+
       '<div class="in3-acc">'+acc('compras','<i class="bg-ico bg-ico-box"></i>','Compra')+acc('inventario','<i class="bg-ico bg-ico-list"></i>','Inventario')+acc('productos','<i class="bg-ico bg-ico-tag"></i>','Productos')+acc('clientes','<i class="bg-ico bg-ico-users"></i>','Clientes')+acc('caja','<i class="bg-ico bg-ico-cash"></i>','Caja')+acc('reportes','<i class="bg-ico bg-ico-chart"></i>','Reportes')+'</div>'+
     '</div>';
-
-    // Alertas de stock (de la memoria, sin consultas)
-    try{
-      var act=(prodCache||[]).filter(function(p){return p.activo!==false;});
-      var neg=act.filter(function(p){return Number(p.stock)<0;}).length;
-      var cero=act.filter(function(p){return Number(p.stock)===0;}).length;
-      var bajo=act.filter(function(p){var s=Number(p.stock),m=Number(p.stock_minimo)||0;return s>0&&m>0&&s<=m;}).length;
-      var go=function(f){return 'goTo(\'productos\');setTimeout(function(){try{bgSetProdFilter(\''+f+'\')}catch(_){}},150)';};
-      document.getElementById('in3-al').innerHTML=(neg||cero||bajo)?
-        (neg?'<button onclick="'+go('sin_stock')+'"><b>'+neg+'</b> con stock negativo</button>':'')+
-        (cero?'<button onclick="'+go('sin_stock')+'"><b>'+cero+'</b> sin stock</button>':'')+
-        (bajo?'<button class="warn" onclick="'+go('stock_bajo')+'"><b>'+bajo+'</b> bajo el mínimo</button>':''):
-        '<span class="in3-vacio" style="padding:0">Todo en orden ✅</span>';
-    }catch(_){}
 
     if(!sb) return;
     cargarReponer();
