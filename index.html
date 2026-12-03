@@ -14142,6 +14142,8 @@ if('serviceWorker' in navigator){
     if(modalKeyHandler){ document.removeEventListener('keydown', modalKeyHandler, true); modalKeyHandler=null; }
     modalTicketActual=null;
     try{ if(typeof closeModal==='function') closeModal(); }catch(e){_swallow(e)}
+    // Volver al buscador de productos (igual con mouse que con Esc)
+    setTimeout(function(){ var sv=document.getElementById('v-search'); if(sv){ try{ sv.focus(); sv.select(); }catch(e){} } },50);
   }
   window.bgCerrarTicketModal = closeTicketModal;
   window.bgTicketModalPrint = function(){
