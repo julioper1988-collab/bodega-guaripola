@@ -9,7 +9,7 @@ import numpy as np
 
 from services.mt5_gateway.timeframes import tf_seconds
 
-from . import mtf, scoring
+from . import mtf, risk, scoring
 from . import strategies as stg
 from .signals import SignalManager
 from .store import WARMUP, CandleStore
@@ -31,8 +31,9 @@ def ctx_trend(trends: dict, style: str) -> str:
 
 class Engine:
     def __init__(self, source, store: CandleStore, manager: SignalManager, symbols: list[str],
-                 mp: mtf.Params | None = None, sp: stg.StratParams | None = None):
+                 mp: mtf.Params | None = None, sp: stg.StratParams | None = None, risk_service=None):
         self.src, self.store, self.mgr, self.symbols = source, store, manager, symbols
+        self.risk = risk_service
         self.mp = mp or mtf.Params()
         self.sp = sp or stg.StratParams()
         self._cache: dict[tuple, dict] = {}
@@ -131,20 +132,41 @@ class Engine:
         if x is None:
             return 0
         setups = await asyncio.to_thread(stg.detect_all, x)
+        rctx = await self.risk_ctx(sym, t, tick)
         n = 0
         for su in setups:
-            cand = self.candidate(x, su, per_tf, data_status, last, tick)
+            cand = self.candidate(x, su, per_tf, data_status, last, tick, rctx)
             if cand is None:
                 continue
             self.mgr.upsert(cand, t)
             n += 1
         return n
 
-    def candidate(self, x: stg.Ctx, su: stg.Setup, per_tf: dict, data_status: str, last: dict, tick: dict) -> dict | None:
+    async def risk_ctx(self, sym: str, t: int, tick: dict) -> dict | None:
+        if self.risk is None:
+            return None
+        spec, acc, notes = await self.risk.context(sym)
+        st = self.risk.settings()
+        cap = self.risk.capital(st, acc)
+        g = risk.guard(st, cap, self.risk.j.trades(), t, spread_points=tick.get("spread_points"))
+        return {"spec": spec, "account": acc, "settings": st, "capital": cap, "guard": g, "notes": notes}
+
+    def candidate(self, x: stg.Ctx, su: stg.Setup, per_tf: dict, data_status: str, last: dict, tick: dict,
+                  rctx: dict | None = None) -> dict | None:
         pl = stg.plan(x, su)
         if pl is None:
             return None
         filt = scoring.hard_filters(x, pl, self.sp.rr_min)
+        risk_info = None
+        if not filt and rctx and rctx["spec"] and rctx["capital"] > 0:
+            rc = risk.calc(rctx["settings"], rctx["spec"], rctx["account"], su.direction, pl["entry"],
+                           pl["stop_loss"], [pl["tp1"], pl["tp2"], pl["tp3"]])
+            if not rc.get("ok"):
+                filt = [rc.get("reason", "lotaje incompatible")]
+            else:
+                risk_info = {k: rc[k] for k in ("lot", "loss_at_sl", "risk_pct_real", "split", "margin",
+                                                "margin_source", "capital", "risk_pct") if k in rc}
+                risk_info["tps"] = [{"tp": r["tp"], "profit_full_lot": r["profit_full_lot"]} for r in rc["tps"]]
         if filt:
             self.discarded = (self.discarded + [{"symbol": x.symbol, "tf": x.tf, "code": su.code,
                                                  "direction": su.direction, "reasons": filt,
@@ -167,7 +189,13 @@ class Engine:
             warnings.append("Volatilidad extrema (ATR > 2.5× su media).")
         if self.src.demo:
             warnings.insert(0, "DEMO: generada con datos ficticios.")
-        warnings.append("Compatibilidad del lotaje con el capital: pendiente (Fase 5).")
+        if risk_info is None:
+            warnings.append("Lotaje no verificado: " + ("capital no definido" if rctx and rctx["capital"] <= 0
+                                                       else "especificación/cuenta no disponible"))
+        if rctx and not rctx["guard"]["allowed"]:
+            warnings += [f"Protección activa: {b}" for b in rctx["guard"]["blocks"]]
+        if rctx:
+            warnings += rctx["guard"]["warnings"]
         secs = tf_seconds(x.tf)
         exp_bars = self.sp.expiry_bars
         return {
@@ -183,7 +211,7 @@ class Engine:
             "level": su.level, "warnings": warnings, "expiry_bars": exp_bars,
             "expires_at": int((last["time_utc"] + secs * (exp_bars + 1)) * 1000),
             "cooldown_ms": exp_bars * secs * 1000, "near_dist": self.sp.near_atr * x.atr,
-            "data_status_at_detection": data_status, "demo": bool(self.src.demo),
+            "data_status_at_detection": data_status, "demo": bool(self.src.demo), "risk": risk_info,
             "context": {"ctx_trend": x.ctx_trend, "tf_trend": x.tf_trend, "atr": round(x.atr, 6),
                         "spread": round(x.spread, 6), "mtf": per_tf_summary(per_tf)},
         }

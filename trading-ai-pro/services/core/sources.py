@@ -33,9 +33,36 @@ class GatewaySource:
         self.reachable = False
         self.version = 0
         self._task: asyncio.Task | None = None
+        self._cache: dict[str, tuple[float, dict]] = {}
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._stream())
+
+    async def _get(self, path: str, ttl: float = 0, **params) -> dict:
+        import time as _t
+        key = path + repr(sorted(params.items()))
+        hit = self._cache.get(key)
+        if ttl and hit and _t.monotonic() - hit[0] < ttl:
+            return hit[1]
+        try:
+            r = await self.http.get(path, params=params or None)
+        except httpx.HTTPError as e:
+            raise SourceError(f"Gateway no disponible: {e}") from e
+        if r.status_code != 200:
+            raise SourceError(f"Gateway {r.status_code}: {r.text[:200]}")
+        data = r.json()
+        if ttl:
+            self._cache[key] = (_t.monotonic(), data)
+        return data
+
+    async def spec(self, symbol: str) -> dict:
+        return await self._get(f"/symbols/{symbol}/spec", ttl=60)
+
+    async def account(self) -> dict:
+        return await self._get("/account", ttl=5)
+
+    async def margin(self, symbol: str, direction: str, volume: float, price: float) -> float:
+        return (await self._get(f"/symbols/{symbol}/margin", direction=direction, volume=volume, price=price))["margin"]
 
     async def stop(self) -> None:
         if self._task:
@@ -139,6 +166,19 @@ class DemoSource:
 
     async def status(self) -> dict:
         return self.latest
+
+    async def spec(self, symbol: str) -> dict:
+        """Especificación FICTICIA tipo BTC (contrato 1, lote mín 0.01)."""
+        return {"symbol": symbol, "digits": 2, "point": self.point, "contract_size": 1.0, "volume_min": 0.01,
+                "volume_max": 100.0, "volume_step": 0.01, "tick_size": 0.01, "tick_value": 0.01,
+                "currency_profit": "USD", "demo": True}
+
+    async def account(self) -> dict:
+        return {"login": "DEMO", "server": "DEMO", "currency": "USD", "leverage": 400, "balance": 1000.0,
+                "equity": 1000.0, "margin_free": 1000.0, "mode": "DEMO (ficticia)", "demo": True}
+
+    async def margin(self, symbol: str, direction: str, volume: float, price: float) -> float:
+        raise SourceError("Sin cálculo de margen en DEMO")
 
     async def candles(self, symbol: str, tf: str, count: int) -> dict:
         if symbol not in self.price:

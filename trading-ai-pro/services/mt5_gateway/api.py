@@ -77,6 +77,32 @@ def create_app(settings: Settings | None = None, client: MT5Client | None = None
             raise HTTPException(503, "Sin datos aún")
         return snap
 
+    @app.get("/account", dependencies=[Depends(auth)])
+    def account():
+        if not feed.status().terminal.connected:
+            raise HTTPException(503, "MT5 desconectado")
+        try:
+            acc = client.account_summary()
+        except MT5Error as e:
+            raise HTTPException(503, str(e)) from e
+        login = str(acc.get("login") or "")
+        acc["login"] = ("***" + login[-3:]) if login else None
+        acc["mode"] = {0: "DEMO", 1: "CONCURSO", 2: "REAL"}.get(acc.get("trade_mode"), "?")
+        return acc
+
+    @app.get("/symbols/{symbol}/margin", dependencies=[Depends(auth)])
+    def margin(symbol: str, direction: str = Query(..., pattern="^(BUY|SELL)$"),
+               volume: float = Query(..., gt=0, le=1000), price: float = Query(..., gt=0)):
+        """Margen vía order_calc_margin (cálculo local del terminal; no envía nada)."""
+        _known(symbol)
+        try:
+            m = client.calc_margin(symbol, direction, volume, price)
+        except MT5Error as e:
+            raise HTTPException(503, str(e)) from e
+        if m is None:
+            raise HTTPException(503, "order_calc_margin no disponible")
+        return {"symbol": symbol, "direction": direction, "volume": volume, "price": price, "margin": m}
+
     @app.get("/symbols/{symbol}/candles", dependencies=[Depends(auth)])
     def get_candles(symbol: str, tf: str = Query("M5"), count: int = Query(500, ge=1, le=10_000)):
         _known(symbol)

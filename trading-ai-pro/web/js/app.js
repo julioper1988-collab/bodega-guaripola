@@ -28,6 +28,15 @@
     return r.json();
   }
 
+  async function apiSend(method, path, body) {
+    const r = await fetch(path, { method, headers: { Authorization: `Bearer ${state.token}`, "Content-Type": "application/json" },
+                                  body: JSON.stringify(body) });
+    if (r.status === 401) { askToken(true); throw new Error("401"); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail || r.status));
+    return j;
+  }
+
   function askToken(failed) {
     $("login-err").hidden = !failed;
     if (!$("login").open) $("login").showModal();
@@ -357,6 +366,9 @@
     await loadCandles();
     loadAnalysis();
     loadSignals();
+    loadRisk();
+    clearInterval(state.riskTimer);
+    state.riskTimer = setInterval(loadRisk, 30000);
     clearInterval(state.anaTimer);
     state.anaTimer = setInterval(loadAnalysis, 30000);
     if (state.ws) { state.ws.onclose = null; state.ws.close(); }
@@ -450,6 +462,7 @@
      ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
      ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
      ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
+     ["Lote sugerido", x.risk ? `${x.risk.lot} (pérdida en SL ${money(x.risk.loss_at_sl)} = ${x.risk.risk_pct_real}%)` : "no verificado"],
     ].forEach(([k, v]) => { const tr = el("tr"); tr.append(el("th", null, k), el("td", null, v)); lvl.append(tr); });
     const brk = el("table");
     const hr = el("tr"); ["Componente", "Peso", "Aporte", "Detalle"].forEach((h) => hr.append(el("th", null, h))); brk.append(hr);
@@ -462,10 +475,15 @@
       el("td", "num", e.price != null ? `${px(e.price)} ${e.price_side || ""}` : ""), el("td", "muted", e.detail.reason || "")); ev.append(tr); });
     const show = el("button", null, "Ver en el gráfico"); show.type = "button";
     show.onclick = () => { $("sig-dialog").close(); showOnChart(x); };
+    const calcB = el("button", null, "Calcular riesgo"); calcB.type = "button";
+    calcB.onclick = () => { $("sig-dialog").close(); fillCalc(x); };
+    const tradeB = el("button", null, "Registrar operación real…"); tradeB.type = "button";
+    tradeB.onclick = () => { $("sig-dialog").close(); fillTrade(x); };
     b.replaceChildren(sec("Niveles"), lvl, sec("Motivos técnicos"), ul(x.reasons),
       sec("Condiciones de confirmación"), ul(x.confirm_conditions.map((c) => el("li", c.ok ? "up" : "down", `${c.ok ? "✔" : "✘"} ${c.cond}`))),
       sec("Puntuación (transparente)"), brk, el("p", "muted small", x.score_note),
-      sec("Advertencias"), ul(x.warnings), sec("Eventos"), ev, el("p"), show);
+      sec("Advertencias"), ul(x.warnings), sec("Eventos"), ev, el("p"), show, document.createTextNode(" "), calcB,
+      document.createTextNode(" "), tradeB);
     $("sig-dialog").showModal();
   }
 
@@ -485,6 +503,136 @@
   }));
   ["f-style", "f-dir", "f-tf", "f-strat", "f-state", "f-score", "f-rr"].forEach((id) => $(id).addEventListener("input", renderRadar));
   $("sd-close").onclick = () => $("sig-dialog").close();
+
+  // ---------- riesgo (Fase 5) ----------
+  const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const SETTINGS_DEFS = [
+    ["use_account_equity", "Usar equity de la cuenta", "bool"], ["capital", "Capital manual"], ["risk_pct", "Riesgo por operación %"],
+    ["commission_per_lot", "Comisión por lote (ida+vuelta)"], ["leverage", "Apalancamiento (0 = cuenta)"],
+    ["max_daily_loss_pct", "Pérdida diaria máx. %"], ["max_open_risk_pct", "Riesgo acumulado máx. %"],
+    ["max_trades_per_day", "Operaciones/día máx."], ["max_consecutive_losses", "Pérdidas consecutivas máx."],
+    ["cooldown_minutes", "Descanso (min)"], ["max_spread_points", "Spread máx. pts (0 = sin límite)"],
+    ["extreme_vol_ratio", "Volatilidad extrema (× ATR medio)"],
+  ];
+
+  async function loadRisk() {
+    let d;
+    try { d = (await api("/api/risk/status")).data; } catch { return; }
+    const g = d.guard, t = g.today, st = d.settings;
+    const kv = $("risk-status");
+    kv.replaceChildren();
+    [["Capital", `${money(d.capital)} ${d.account?.currency || ""} (${st.use_account_equity ? "equity" : "manual"})${d.account?.demo ? " DEMO" : ""}`],
+     ["Riesgo/operación", `${st.risk_pct}%`], ["P&L hoy (real)", money(t.pnl)], ["Operaciones hoy", `${t.trades} / ${st.max_trades_per_day}`],
+     ["Pérdidas seguidas", `${t.consecutive_losses} / ${st.max_consecutive_losses}`], ["Riesgo abierto", money(t.open_risk)],
+    ].forEach(([k, v]) => kv.append(el("dt", null, k), el("dd", null, v)));
+    $("risk-guard").replaceChildren(...g.blocks.map((b) => el("li", "error", `⛔ ${b}`)), ...g.warnings.map((w) => el("li", "warning", w)),
+      ...(g.allowed && !g.warnings.length ? [el("li", "up", "Sin límites alcanzados")] : []));
+    buildRiskSettings(st);
+    loadTrades();
+  }
+
+  function buildRiskSettings(st) {
+    const f = $("risk-settings");
+    if (f.dataset.built) return;
+    f.dataset.built = "1";
+    const items = SETTINGS_DEFS.map(([k, lbl, type]) => {
+      const l = el("label", type === "bool" ? "chk-l" : null);
+      const i = el("input"); i.name = k;
+      if (type === "bool") { i.type = "checkbox"; i.checked = !!st[k]; l.append(i, document.createTextNode(lbl)); }
+      else { i.type = "number"; i.step = "any"; i.min = "0"; i.value = st[k]; l.append(document.createTextNode(lbl), i); }
+      return l;
+    });
+    const btn = el("button", null, "Guardar"); btn.type = "submit";
+    const msg = el("p", "small muted"); msg.id = "rs-msg";
+    f.replaceChildren(...items, btn, msg);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = {};
+      SETTINGS_DEFS.forEach(([k, , type]) => { const i = f.elements[k]; body[k] = type === "bool" ? i.checked : Number(i.value); });
+      try { await apiSend("PUT", "/api/risk/settings", body); msg.textContent = "Guardado."; msg.className = "small up"; loadRisk(); }
+      catch (err) { msg.textContent = err.message; msg.className = "small down"; }
+    };
+  }
+
+  $("calc-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, num = (n) => (f.elements[n].value === "" ? null : Number(f.elements[n].value));
+    const body = { symbol: state.symbol, direction: f.elements.direction.value, entry: num("entry"), stop_loss: num("stop_loss"),
+                   tp1: num("tp1"), tp2: num("tp2"), tp3: num("tp3") };
+    const out = $("calc-out");
+    try { renderCalc((await apiSend("POST", "/api/risk/calc", body)).data); }
+    catch (err) { out.replaceChildren(el("p", "down", err.message)); }
+  };
+
+  function renderCalc(r) {
+    const out = $("calc-out"), box = el("div", "calc-res");
+    if (r.demo) box.append(el("p", "warn small", "DEMO: cuenta y especificación ficticias."));
+    if (!r.ok) { box.append(el("p", "down", r.reason || "No calculable")); out.replaceChildren(box); return; }
+    box.append(el("div", "big", `${r.lot} lotes`),
+      el("div", null, `Pérdida en SL: ${money(r.loss_at_sl)} (${r.risk_pct_real}% de ${money(r.capital)})`),
+      el("div", "muted small", `Riesgo objetivo ${money(r.risk_amount)} · por lote ${money(r.loss_per_lot)}${r.capped_by_max ? " · limitado por lote máximo" : ""}`));
+    if (r.tps?.length) {
+      const tb = el("table");
+      r.tps.forEach((t) => { const tr = el("tr"); tr.append(el("td", null, `TP${t.tp} · ${t.rr}R`), el("td", "up", `+${money(t.profit_full_lot)}`),
+        el("td", "muted", `parcial ${t.volume_part} → ${money(t.profit_part)}`)); tb.append(tr); });
+      box.append(tb, el("div", "muted small", `Reparto TP1/TP2/TP3: ${r.split.join(" / ")} lotes`));
+    }
+    box.append(el("div", r.margin_ok ? null : "down", `Margen: ${r.margin != null ? money(r.margin) : "—"} ${r.margin_source ? `(${r.margin_source})` : ""}`));
+    (r.warnings || []).forEach((w) => box.append(el("div", "down small", w)));
+    r.guard.blocks.forEach((b) => box.append(el("div", "down small", `⛔ ${b}`)));
+    r.guard.warnings.forEach((w) => box.append(el("div", "warn small", w)));
+    box.append(el("p", "muted small", r.note));
+    out.replaceChildren(box);
+  }
+
+  function fillCalc(x) {
+    const f = $("calc-form");
+    f.elements.direction.value = x.direction;
+    ["entry", "stop_loss", "tp1", "tp2", "tp3"].forEach((k) => (f.elements[k].value = x[k] != null ? +x[k].toFixed(5) : ""));
+    $("risk-card").scrollIntoView({ behavior: "smooth" });
+    f.requestSubmit();
+  }
+
+  function fillTrade(x) {
+    const f = $("trade-form");
+    f.elements.direction.value = x.direction; f.elements.entry_price.value = +x.entry.toFixed(5);
+    f.elements.stop_loss.value = +x.stop_loss.toFixed(5); f.elements.take_profit.value = +x.tp1.toFixed(5);
+    f.elements.volume.value = x.risk?.lot || ""; f.elements.signal_id.value = x.id;
+    f.closest("details").open = true;
+    $("risk-card").scrollIntoView({ behavior: "smooth" });
+  }
+
+  $("trade-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, n = (k) => (f.elements[k].value === "" ? null : Number(f.elements[k].value));
+    const body = { symbol: state.symbol, direction: f.elements.direction.value, volume: n("volume"), entry_price: n("entry_price"),
+                   stop_loss: n("stop_loss"), take_profit: n("take_profit"), signal_id: f.elements.signal_id.value || null };
+    try { await apiSend("POST", "/api/trades", body); f.reset(); loadRisk(); }
+    catch (err) { alert(`No se registró: ${err.message}`); }
+  };
+
+  async function loadTrades() {
+    let ts;
+    try { ts = (await api("/api/trades")).data.trades; } catch { return; }
+    const rows = ts.slice(0, 20).map((t) => {
+      const r = el("div", "trade");
+      const txt = `${t.direction} ${t.volume} @ ${money(t.entry_price)} SL ${money(t.stop_loss)}` +
+        (t.closed_at ? ` → ${money(t.exit_price)} = ${money(t.pnl)}` : " · abierta");
+      r.append(el("span", t.closed_at ? (t.pnl >= 0 ? "up" : "down") : null, txt));
+      if (!t.closed_at) {
+        const b = el("button", null, "Cerrar"); b.type = "button";
+        b.onclick = async () => {
+          const v = prompt("Precio de salida real:");
+          if (!v) return;
+          try { await apiSend("POST", `/api/trades/${t.id}/close`, { exit_price: Number(v) }); loadRisk(); }
+          catch (err) { alert(err.message); }
+        };
+        r.append(b);
+      }
+      return r;
+    });
+    $("trades-list").replaceChildren(...(rows.length ? rows : [el("p", "empty", "Sin operaciones registradas.")]));
+  }
 
   // ---------- panel de configuración de indicadores ----------
   const SHOW_LABELS = { ema9: "EMA 9", ema20: "EMA 20", ema50: "EMA 50", ema100: "EMA 100", ema200: "EMA 200",

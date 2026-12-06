@@ -151,6 +151,11 @@ def test_api_auth_and_endpoints():
     r = tc.get("/symbols/BTCUSDm/candles?tf=M5&count=3", headers=h).json()
     assert r["status"] == "OK" and r["candles"][-1]["is_closed"] is False
     assert tc.get("/symbols/BTCUSDm/candles?tf=W1", headers=h).status_code == 422
+    acc = tc.get("/account", headers=h).json()
+    assert acc["login"] == "***678" and acc["mode"] == "DEMO"
+    m = tc.get("/symbols/BTCUSDm/margin?direction=BUY&volume=0.1&price=100", headers=h).json()
+    assert m["margin"] == pytest.approx(0.1)
+    assert tc.get("/symbols/BTCUSDm/margin?direction=XX&volume=0.1&price=100", headers=h).status_code == 422
 
 
 def test_api_requires_strong_key():

@@ -14,7 +14,8 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 2 Dashboard | Gráfico en vivo, selector de instrumento/TF, BID/ASK/spread, estado de datos, tema claro/oscuro, responsive. Verificado en modo DEMO (escritorio + iPhone). **Pendiente con datos reales.** |
 | 3 Motor técnico | EMA 9/20/50/100/200, RSI, MACD, ADX/±DI, ATR, Bollinger, VWAP (aprox.), Fibonacci, pivots HH/HL/LH/LL, tendencia por TF (M1–D1) con condiciones explicadas. Configurable desde el panel. Tests vs implementaciones de referencia + anti-lookahead. **Pendiente comparación contra MT5 real.** |
 | 4 Estrategias | 18 reglas (B1–B9, S1–S9), SL/TP1-3 con RR, puntuación 0–100 desglosada, máquina de estados por tick (BID/ASK), historial SQLite, radar con filtros y detalle. Probado con series sintéticas y DEMO. **Pendiente con datos reales y backtesting (Fase 7) antes de confiar en pesos/reglas.** |
-| 5–9 | Pendiente |
+| 5 Riesgo | Lotaje por capital/%/SL/tick value/step/mínimo/máximo/comisión, margen (MT5 `order_calc_margin`), ganancia por TP y reparto, protecciones (pérdida diaria, riesgo acumulado, operaciones/día, pérdidas consecutivas + descanso, spread, volatilidad). Descarta oportunidades con lotaje mínimo incompatible. Diario de operaciones reales manual. **Pendiente validar contra MT5 real.** |
+| 6–9 | Pendiente |
 
 ## Fase 1 — puesta en marcha (Windows, terminal MT5 abierto y logueado en Exness)
 
@@ -73,6 +74,16 @@ Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
 - `GET /api/signals?symbol&scope=active|history|all`, `GET /api/signals/{id}` (con eventos).
 - Historial en `CORE_DB_PATH` (SQLite, por defecto `data/signals.db`; DEMO usa `data/signals_demo.db`). Migración a Supabase en Fase 9 (esquema en `db/migrations`).
 - Reglas y fórmulas: `docs/ESTRATEGIAS.md`. Pesos de puntuación **sin validar**.
+
+## Fase 5 — riesgo
+
+- `GET /api/risk/status`, `PUT /api/risk/settings`, `POST /api/risk/calc`, `GET/POST /api/trades`, `POST /api/trades/{id}/close`.
+- Gateway: `GET /account` (login enmascarado), `GET /symbols/{s}/margin` (cálculo del terminal, no envía órdenes).
+- `lote = floor((capital × %riesgo) / (|E−SL| / tick_size × tick_value + comisión) / step) × step`. Si `< volume_min` → incompatible y la oportunidad se descarta.
+- Sin martingala: el lote nunca depende de pérdidas previas (test incluido).
+- Límites diarios basados en **operaciones reales registradas manualmente** (el sistema no ejecuta órdenes).
+
+**Verificación con MT5** (criterio de aceptación): para 10 combinaciones entrada/SL comparar `loss_at_sl` con la pérdida que muestra MT5 al arrastrar un SL en una orden de prueba (sin enviarla), o con `order_calc_profit`, y el margen con el que informa el terminal.
 
 ## Tests (cualquier SO)
 

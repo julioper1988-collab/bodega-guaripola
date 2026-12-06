@@ -10,7 +10,8 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from services.mt5_gateway.timeframes import TIMEFRAME_SECONDS
@@ -20,7 +21,8 @@ from . import mtf
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
 from .engine import Engine
-from .signals import SignalManager, SignalRepo
+from .risk_service import RiskService
+from .signals import Journal, SignalManager, SignalRepo
 from .store import WARMUP, CandleStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -60,8 +62,9 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     # Señales DEMO en base separada para no mezclarlas nunca con las reales
     repo = SignalRepo(db_path or (s.db_path.replace(".db", "_demo.db") if source.demo else s.db_path))
     manager = SignalManager(repo)
-    engine = Engine(source, store, manager, s.symbol_list)
-    app.state.engine, app.state.manager = engine, manager
+    risk_svc = RiskService(source, Journal(repo))
+    engine = Engine(source, store, manager, s.symbol_list, risk_service=risk_svc)
+    app.state.engine, app.state.manager, app.state.risk = engine, manager, risk_svc
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -170,6 +173,51 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
             raise HTTPException(404, "Señal no encontrada")
         return envelope({"signal": sig, "events": repo.events(sid)})
 
+    # ---------- Fase 5: riesgo ----------
+    @app.get("/api/risk/status", dependencies=[Depends(auth)])
+    async def risk_status():
+        return envelope(await risk_svc.status())
+
+    @app.put("/api/risk/settings", dependencies=[Depends(auth)])
+    async def risk_settings(body: dict = Body(...)):
+        st, errs = risk_svc.save_settings(body)
+        if errs:
+            raise HTTPException(422, "; ".join(errs))
+        return envelope(st.dict())
+
+    @app.post("/api/risk/calc", dependencies=[Depends(auth)])
+    async def risk_calc(body: RiskCalcIn):
+        if body.symbol not in s.symbol_list:
+            raise HTTPException(404, "Símbolo no habilitado")
+        snap = next((x for x in (source.latest or {}).get("symbols", []) if x["symbol"] == body.symbol), None)
+        sp = snap["tick"]["spread_points"] if snap and snap.get("tick") else None
+        return envelope(await risk_svc.calc(body.symbol, body.direction, body.entry, body.stop_loss,
+                                            [body.tp1, body.tp2, body.tp3], spread_points=sp))
+
+    @app.get("/api/trades", dependencies=[Depends(auth)])
+    def trades():
+        return envelope({"trades": risk_svc.j.trades()})
+
+    @app.post("/api/trades", dependencies=[Depends(auth)])
+    async def open_trade(body: TradeIn):
+        if body.symbol not in s.symbol_list:
+            raise HTTPException(404, "Símbolo no habilitado")
+        if (body.direction == "BUY") != (body.entry_price > body.stop_loss):
+            raise HTTPException(422, "SL del lado incorrecto")
+        try:
+            return envelope(await risk_svc.open_trade(body.model_dump()))
+        except ValueError as e:
+            raise HTTPException(503, str(e)) from e
+
+    @app.post("/api/trades/{tid}/close", dependencies=[Depends(auth)])
+    async def close_trade(tid: str, body: TradeCloseIn):
+        try:
+            return envelope(await risk_svc.close_trade(tid, body.exit_price))
+        except KeyError:
+            raise HTTPException(404, "Operación no encontrada") from None
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+
     @app.websocket("/api/ws")
     async def ws(websocket: WebSocket, token: str | None = Query(default=None)):
         if not _valid(token):
@@ -189,6 +237,32 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     if WEB_DIR.exists():
         app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app
+
+
+class RiskCalcIn(BaseModel):
+    symbol: str
+    direction: str = Field(pattern="^(BUY|SELL)$")
+    entry: float = Field(gt=0)
+    stop_loss: float = Field(gt=0)
+    tp1: float | None = Field(default=None, gt=0)
+    tp2: float | None = Field(default=None, gt=0)
+    tp3: float | None = Field(default=None, gt=0)
+
+
+class TradeIn(BaseModel):
+    """Operación REAL ejecutada manualmente por el usuario en MT5 (el sistema no envía órdenes)."""
+    symbol: str
+    direction: str = Field(pattern="^(BUY|SELL)$")
+    volume: float = Field(gt=0, le=1000)
+    entry_price: float = Field(gt=0)
+    stop_loss: float = Field(gt=0)
+    take_profit: float | None = Field(default=None, gt=0)
+    signal_id: str | None = None
+    notes: str = Field(default="", max_length=500)
+
+
+class TradeCloseIn(BaseModel):
+    exit_price: float = Field(gt=0)
 
 
 def __getattr__(name: str):

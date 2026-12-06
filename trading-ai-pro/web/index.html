@@ -77,7 +77,40 @@
         </table>
         <p class="muted small">Solo velas cerradas. Toque una fila para ver condiciones.</p>
       </div>
-      <div class="card pending"><h3>Calculadora de riesgo</h3><p class="muted">Fase 5.</p></div>
+      <div class="card" id="risk-card">
+        <h3>Riesgo</h3>
+        <dl class="kv" id="risk-status"></dl>
+        <ul id="risk-guard" class="issues"></ul>
+        <h4 class="sub">Calculadora de lotaje</h4>
+        <form id="calc-form" class="form-grid">
+          <label>Dirección<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+          <label>Entrada<input name="entry" type="number" step="any" required></label>
+          <label>Stop Loss<input name="stop_loss" type="number" step="any" required></label>
+          <label>TP1<input name="tp1" type="number" step="any"></label>
+          <label>TP2<input name="tp2" type="number" step="any"></label>
+          <label>TP3<input name="tp3" type="number" step="any"></label>
+          <button type="submit">Calcular</button>
+        </form>
+        <div id="calc-out"></div>
+        <details>
+          <summary class="sub">Ajustes y protecciones</summary>
+          <form id="risk-settings" class="form-grid"></form>
+        </details>
+        <details>
+          <summary class="sub">Operaciones reales (registro manual)</summary>
+          <p class="muted small">Registre aquí lo que ejecutó usted en MT5. Se usan para los límites diarios. Separadas de las señales hipotéticas.</p>
+          <form id="trade-form" class="form-grid">
+            <label>Dirección<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+            <label>Lote<input name="volume" type="number" step="any" min="0" required></label>
+            <label>Entrada<input name="entry_price" type="number" step="any" required></label>
+            <label>Stop Loss<input name="stop_loss" type="number" step="any" required></label>
+            <label>Take Profit<input name="take_profit" type="number" step="any"></label>
+            <input name="signal_id" type="hidden">
+            <button type="submit">Registrar</button>
+          </form>
+          <div id="trades-list"></div>
+        </details>
+      </div>
       <div class="card pending"><h3>Análisis IA</h3><p class="muted">Fase 6.</p></div>
       <details class="card">
         <summary><h3>Indicadores</h3></summary>

@@ -32,6 +32,10 @@ create table if not exists signals (
 );
 create index if not exists ix_sig_active on signals(active, symbol);
 create index if not exists ix_sig_base on signals(base_key);
+create table if not exists settings (key text primary key, value text not null);
+create table if not exists real_trades (
+  id text primary key, data text not null, opened_at integer not null, closed_at integer
+);
 create table if not exists signal_events (
   signal_id text not null, seq integer not null, event_time integer not null, state text not null,
   price real, price_side text, detail text not null default '{}',
@@ -98,6 +102,39 @@ class SignalRepo:
                                    "where signal_id=? order by seq", (sid,)).fetchall()
         return [{"seq": r[0], "event_time": r[1], "state": r[2], "label": STATE_LABEL.get(r[2], r[2]),
                  "price": r[3], "price_side": r[4], "detail": json.loads(r[5])} for r in rows]
+
+
+class Journal:
+    """Configuración de riesgo y operaciones REALES registradas manualmente (separadas de las hipotéticas)."""
+
+    def __init__(self, repo: SignalRepo):
+        self.db, self.lock = repo.db, repo.lock
+
+    def get_setting(self, key: str) -> dict | None:
+        with self.lock:
+            r = self.db.execute("select value from settings where key=?", (key,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def set_setting(self, key: str, value: dict) -> None:
+        with self.lock, self.db:
+            self.db.execute("insert into settings values (?,?) on conflict(key) do update set value=excluded.value",
+                            (key, json.dumps(value)))
+
+    def save_trade(self, t: dict) -> None:
+        with self.lock, self.db:
+            self.db.execute("insert into real_trades values (?,?,?,?) on conflict(id) do update set "
+                            "data=excluded.data, closed_at=excluded.closed_at",
+                            (t["id"], json.dumps(t), t["opened_at"], t.get("closed_at")))
+
+    def trades(self, limit: int = 500) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("select data from real_trades order by opened_at desc limit ?", (limit,)).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
+    def trade(self, tid: str) -> dict | None:
+        with self.lock:
+            r = self.db.execute("select data from real_trades where id=?", (tid,)).fetchone()
+        return json.loads(r[0]) if r else None
 
 
 class SignalManager:
