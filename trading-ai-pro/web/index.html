@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e14">
+  <title>Trading AI Pro</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="demo-banner" class="banner banner-demo" hidden>
+    DEMO — datos ficticios generados localmente. No son cotizaciones reales.
+  </div>
+  <div id="conn-banner" class="banner banner-bad" hidden></div>
+
+  <header class="topbar">
+    <div class="brand">Trading AI Pro</div>
+    <select id="symbol" aria-label="Instrumento"></select>
+    <div id="tfs" class="tfs" role="group" aria-label="Temporalidad"></div>
+    <div class="quote">
+      <div><span class="lbl">BID</span> <span id="bid" class="num">—</span></div>
+      <div><span class="lbl">ASK</span> <span id="ask" class="num">—</span></div>
+      <div><span class="lbl">Spread</span> <span id="spread" class="num">—</span></div>
+    </div>
+    <span id="status-pill" class="pill pill-neutral" title="Estado de datos">—</span>
+    <button id="theme" class="btn-ghost" aria-label="Cambiar tema">Tema</button>
+  </header>
+
+  <main class="layout">
+    <section class="chart-wrap">
+      <div class="chart-head">
+        <span id="chart-title">—</span>
+        <span id="bar-state" class="muted"></span>
+      </div>
+      <div id="chart" class="chart"></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Calidad de datos</h3>
+        <dl class="kv">
+          <dt>Terminal</dt><dd id="q-term">—</dd>
+          <dt>Edad último tick</dt><dd id="q-age">—</dd>
+          <dt>Offset servidor</dt><dd id="q-offset">—</dd>
+          <dt>Señales</dt><dd id="q-signals">—</dd>
+        </dl>
+        <ul id="q-issues" class="issues"></ul>
+      </div>
+      <div class="card pending"><h3>Tendencia por temporalidad</h3><p class="muted">Fase 3 — motor técnico.</p></div>
+      <div class="card pending"><h3>Radar de oportunidades</h3><p class="muted">Fase 4 — estrategias.</p></div>
+      <div class="card pending"><h3>Calculadora de riesgo</h3><p class="muted">Fase 5.</p></div>
+      <div class="card pending"><h3>Análisis IA</h3><p class="muted">Fase 6.</p></div>
+    </aside>
+  </main>
+
+  <dialog id="login">
+    <form method="dialog" id="login-form">
+      <h3>Acceso</h3>
+      <label>Token del dashboard <input id="token" type="password" autocomplete="current-password" required></label>
+      <p id="login-err" class="err" hidden>Token inválido</p>
+      <button type="submit">Entrar</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
