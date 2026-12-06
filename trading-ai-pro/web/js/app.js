@@ -33,21 +33,80 @@
     if (!$("login").open) $("login").showModal();
   }
 
+  // ---------- configuración de indicadores (localStorage; BD en fases siguientes) ----------
+  const EMA_COLORS = { 9: "#2962FF", 20: "#F23645", 50: "#FF9800", 100: "#00BCD4", 200: "#3949AB" };
+  const DEFAULT_CFG = {
+    show: { ema9: true, ema20: true, ema50: true, ema100: false, ema200: true, bb: false, vwap: false,
+            fib: false, volume: true, rsi: true, macd: false, adx: false },
+    p: { rsi_n: 14, atr_n: 14, atr_method: "sma", adx_n: 14, macd_fast: 12, macd_slow: 26, macd_signal: 9,
+         macd_signal_method: "sma", bb_n: 20, bb_k: 2, pivot_k: 3 },
+  };
+  const loadCfg = () => {
+    try {
+      const c = JSON.parse(localStorage.getItem("tap_ind") || "{}");
+      return { show: { ...DEFAULT_CFG.show, ...c.show }, p: { ...DEFAULT_CFG.p, ...c.p } };
+    } catch { return structuredClone(DEFAULT_CFG); }
+  };
+  state.cfg = loadCfg();
+  const paramQS = () => new URLSearchParams(Object.entries(state.cfg.p).map(([k, v]) => [k, String(v)])).toString();
+
   // ---------- gráfico ----------
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const chart = LWC.createChart($("chart"), {
-    autoSize: true,
-    timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 },
-    crosshair: { mode: LWC.CrosshairMode.Normal },
-  });
-  const candles = chart.addSeries(LWC.CandlestickSeries, {
-    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-  });
-  const volume = chart.addSeries(LWC.HistogramSeries, {
-    priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false,
-    title: "vol. ticks",
-  });
-  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  let chart, candles, volume, ind = {}, fibLines = [];
+
+  function buildChart() {
+    if (chart) chart.remove();
+    ind = {}; fibLines = [];
+    chart = LWC.createChart($("chart"), {
+      autoSize: true,
+      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 },
+      crosshair: { mode: LWC.CrosshairMode.Normal },
+    });
+    candles = chart.addSeries(LWC.CandlestickSeries, { priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+    volume = null;
+    const sh = state.cfg.show;
+    const line = (color, title, pane = 0, extra = {}) => chart.addSeries(LWC.LineSeries, {
+      color, lineWidth: 1, title, priceLineVisible: false, lastValueVisible: pane !== 0 || title.startsWith("EMA"),
+      crosshairMarkerVisible: false, ...extra,
+    }, pane);
+    if (sh.volume) {
+      volume = chart.addSeries(LWC.HistogramSeries, {
+        priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false,
+        title: "vol. ticks",
+      });
+      chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    }
+    for (const n of [9, 20, 50, 100, 200])
+      if (sh[`ema${n}`]) ind[`ema${n}`] = line(EMA_COLORS[n], `EMA ${n}`, 0, { lineWidth: n >= 100 ? 2 : 1 });
+    if (sh.bb) {
+      const c = css("--muted");
+      ind.bb_upper = line(c, "BB+"); ind.bb_mid = line(c, "BB", 0, { lineStyle: 2 }); ind.bb_lower = line(c, "BB-");
+    }
+    if (sh.vwap) ind.vwap = line("#AB47BC", "VWAP≈", 0, { lineWidth: 2, lineStyle: 1 });
+    let pane = 1;
+    if (sh.rsi) {
+      ind.rsi = line("#7E57C2", `RSI ${state.cfg.p.rsi_n}`, pane);
+      for (const lv of [70, 30]) ind.rsi.createPriceLine({ price: lv, color: css("--muted"), lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+      pane++;
+    }
+    if (sh.macd) {
+      ind.macd_hist = chart.addSeries(LWC.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, title: "Hist" }, pane);
+      ind.macd = line("#2962FF", "MACD", pane); ind.macd_signal = line("#FF9800", "Señal", pane);
+      pane++;
+    }
+    if (sh.adx) {
+      ind.adx = line(css("--text"), "ADX", pane, { lineWidth: 2 });
+      ind.pdi = line(css("--up"), "+DI", pane); ind.ndi = line(css("--down"), "-DI", pane);
+      ind.adx.createPriceLine({ price: 20, color: css("--muted"), lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+      pane++;
+    }
+    try {
+      const panes = chart.panes();
+      panes[0].setStretchFactor(panes.length > 1 ? 3 : 1);   // gráfico principal ~3x cada sub-panel
+      panes.slice(1).forEach((p) => p.setStretchFactor(1));
+    } catch { /* versión sin API de panes */ }
+    applyTheme();
+  }
 
   function applyTheme() {
     const up = css("--up"), down = css("--down");
@@ -65,24 +124,58 @@
   const toVol = (c) => ({ time: c.time_utc + TZ_SHIFT, value: c.tick_volume,
                           color: c.close >= c.open ? state.upVol : state.downVol });
 
+  function setLine(series, cs, vals) {
+    series.setData(cs.map((c, i) => (vals[i] == null ? { time: c.time_utc + TZ_SHIFT } : { time: c.time_utc + TZ_SHIFT, value: vals[i] })));
+  }
+
   async function loadCandles() {
     $("chart-title").textContent = `${state.symbol} · ${state.tf}`;
     try {
-      const res = await api(`/api/candles?symbol=${encodeURIComponent(state.symbol)}&tf=${state.tf}&count=500`);
-      const cs = res.data.candles;
+      const res = await api(`/api/chart?symbol=${encodeURIComponent(state.symbol)}&tf=${state.tf}&count=500&${paramQS()}`);
+      const cs = res.data.candles, iv = res.data.indicators;
       candles.setData(cs.map(toBar));
-      volume.setData(cs.map(toVol));
+      if (volume) volume.setData(cs.map(toVol));
+      for (const [k, s] of Object.entries(ind)) {
+        if (k === "macd_hist") {
+          s.setData(cs.map((c, i) => (iv.macd_hist[i] == null ? { time: c.time_utc + TZ_SHIFT }
+            : { time: c.time_utc + TZ_SHIFT, value: iv.macd_hist[i], color: iv.macd_hist[i] >= 0 ? state.upVol : state.downVol })));
+        } else if (iv[k]) setLine(s, cs, iv[k]);
+      }
       const last = cs[cs.length - 1];
       state.lastBar = last ? { ...last } : null;
+      // EMA de la barra previa cerrada para actualizar la vela abierta en vivo
+      const pi = last && !last.is_closed ? cs.length - 2 : cs.length - 1;
+      state.emaPrev = {};
+      for (const n of [9, 20, 50, 100, 200]) state.emaPrev[n] = iv[`ema${n}`][pi];
+      state.barTimes = cs.map((c) => c.time_utc);
       renderBarState();
+      drawFib();
     } catch (e) {
       if (e.message !== "401") showConn(`No se pudieron cargar velas: ${e.message}`);
     }
   }
 
+  function drawFib() {
+    fibLines.forEach((l) => candles.removePriceLine(l)); fibLines = [];
+    const f = state.analysis?.timeframes?.[state.tf]?.fibonacci;
+    if (!state.cfg.show.fib || !f) return;
+    for (const [lbl, price] of Object.entries(f.levels))
+      fibLines.push(candles.createPriceLine({ price, color: lbl.startsWith("ext") ? "#AB47BC" : "#B0884A",
+        lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `Fib ${lbl}` }));
+  }
+
+  function updateLiveEma(px) {
+    for (const n of [9, 20, 50, 100, 200]) {
+      const s = ind[`ema${n}`], prev = state.emaPrev?.[n];
+      if (!s || prev == null) continue;
+      const a = 2 / (n + 1);
+      s.update({ time: state.lastBar.time_utc + TZ_SHIFT, value: px * a + prev * (1 - a) });
+    }
+  }
+
   function scheduleRefetch() {
     clearTimeout(state.refetchTimer);
-    state.refetchTimer = setTimeout(loadCandles, 1500);
+    state.refetchTimer = setTimeout(() => { loadCandles(); loadAnalysis(); }, 1500);
   }
 
   // Actualiza la vela abierta con el BID (las velas de MT5 son BID).
@@ -101,7 +194,48 @@
       b.high = Math.max(b.high, px); b.low = Math.min(b.low, px); b.close = px; b.is_closed = false;
     } else return;
     candles.update(toBar(state.lastBar));
+    if (barStart === b.time_utc) updateLiveEma(px);
     renderBarState();
+  }
+
+  // ---------- análisis multitemporal ----------
+  const TREND_CLS = { ALCISTA: "up", BAJISTA: "down", LATERAL: "warn", TRANSICION: "warn" };
+  async function loadAnalysis() {
+    try {
+      const res = await api(`/api/analysis?symbol=${encodeURIComponent(state.symbol)}&${paramQS()}`);
+      state.analysis = res.data;
+      renderAnalysis();
+      drawFib();
+    } catch (e) { if (e.message !== "401") $("mtf-summary").textContent = `Error: ${e.message}`; }
+  }
+
+  function renderAnalysis() {
+    const a = state.analysis; if (!a) return;
+    const sm = a.summary.principal;
+    const el = $("mtf-summary");
+    el.textContent = `Tendencia principal (H4+H1): ${sm}`;
+    el.className = TREND_CLS[sm] || (sm === "CONFLICTO" ? "warn" : "muted");
+    const rows = ["H4", "H1", "M30", "M15", "M5", "M1", "D1"].map((tf) => {
+      const r = a.timeframes[tf] || {};
+      const tr = document.createElement("tr");
+      tr.className = "mtf-row";
+      const cell = (txt, cls) => { const td = document.createElement("td"); td.textContent = txt; if (cls) td.className = cls; tr.append(td); };
+      cell(tf);
+      cell(r.trend === "TRANSICION" ? `TRANSICIÓN (${r.lean})` : r.trend || "—", TREND_CLS[r.trend] || "muted");
+      cell(r.adx != null ? r.adx.toFixed(0) : "—", "num");
+      cell(r.rsi != null ? r.rsi.toFixed(0) : "—", "num");
+      cell(r.reliable ? "" : "⚠", "warn");
+      tr.title = `${r.role || ""}${r.reliable ? "" : " · datos no confiables"}`;
+      const det = document.createElement("tr");
+      det.className = "mtf-detail"; det.hidden = true;
+      const td = document.createElement("td"); td.colSpan = 5;
+      const checks = (r.checks || []).map((c) => `${c.ok ? "✔" : "✘"} ${c.cond}`).join("\n");
+      td.textContent = `${r.role || ""}\n${checks || r.reason || ""}\nEMA orden 9/20/50: ${r.ema_order_9_20_50 || "—"} · pendiente EMA50/ATR: ${r.slope_ema50_atr ?? "—"}`;
+      det.append(td);
+      tr.onclick = () => { det.hidden = !det.hidden; };
+      return [tr, det];
+    }).flat();
+    $("mtf-body").replaceChildren(...rows);
   }
 
   function renderBarState() {
@@ -192,10 +326,10 @@
     const html = document.documentElement;
     const next = html.dataset.theme === "dark" ? "light" : "dark";
     html.dataset.theme = next; localStorage.setItem("tap_theme", next);
-    applyTheme(); loadCandles();
+    buildChart(); loadCandles();
   };
 
-  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); };
+  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); loadAnalysis(); };
 
   $("login-form").addEventListener("submit", () => {
     state.token = $("token").value.trim();
@@ -213,12 +347,53 @@
     $("symbol").replaceChildren(...cfg.symbols.map((s) => new Option(s, s, false, s === state.symbol)));
     if (!cfg.timeframes.includes(state.tf)) state.tf = "M5";
     buildTfs(cfg.timeframes);
+    buildSettings();
+    buildChart();
     await loadCandles();
+    loadAnalysis();
+    clearInterval(state.anaTimer);
+    state.anaTimer = setInterval(loadAnalysis, 30000);
     if (state.ws) { state.ws.onclose = null; state.ws.close(); }
     connectWs();
   }
 
+  // ---------- panel de configuración de indicadores ----------
+  const SHOW_LABELS = { ema9: "EMA 9", ema20: "EMA 20", ema50: "EMA 50", ema100: "EMA 100", ema200: "EMA 200",
+    bb: "Bollinger", vwap: "VWAP (aprox.)", fib: "Fibonacci", volume: "Volumen (ticks)", rsi: "RSI", macd: "MACD", adx: "ADX/DI" };
+  const PARAM_DEFS = [
+    ["rsi_n", "RSI periodo"], ["atr_n", "ATR periodo"], ["atr_method", "ATR método", ["sma", "wilder"]],
+    ["adx_n", "ADX periodo"], ["macd_fast", "MACD rápida"], ["macd_slow", "MACD lenta"], ["macd_signal", "MACD señal"],
+    ["macd_signal_method", "MACD señal tipo", ["sma", "ema"]], ["bb_n", "BB periodo"], ["bb_k", "BB desviaciones"],
+    ["pivot_k", "Pivots (k barras)"],
+  ];
+  function buildSettings() {
+    const box = $("ind-settings");
+    const checks = Object.entries(SHOW_LABELS).map(([k, lbl]) => {
+      const l = document.createElement("label"); l.className = "chk";
+      const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!state.cfg.show[k];
+      if (k.startsWith("ema")) l.style.setProperty("--sw", EMA_COLORS[k.slice(3)]);
+      i.onchange = () => { state.cfg.show[k] = i.checked; saveCfg(); buildChart(); loadCandles(); };
+      l.append(i, document.createTextNode(" " + lbl)); return l;
+    });
+    const params = PARAM_DEFS.map(([k, lbl, opts]) => {
+      const l = document.createElement("label"); l.className = "param";
+      let i;
+      if (opts) { i = document.createElement("select"); opts.forEach((o) => i.append(new Option(o, o, false, state.cfg.p[k] === o))); }
+      else { i = document.createElement("input"); i.type = "number"; i.step = k === "bb_k" ? "0.1" : "1"; i.min = "1"; i.value = state.cfg.p[k]; }
+      i.onchange = () => {
+        state.cfg.p[k] = opts ? i.value : Number(i.value);
+        saveCfg(); buildChart(); loadCandles(); loadAnalysis();
+      };
+      l.append(document.createTextNode(lbl), i); return l;
+    });
+    const reset = document.createElement("button"); reset.type = "button"; reset.textContent = "Restablecer";
+    reset.onclick = () => { state.cfg = structuredClone(DEFAULT_CFG); saveCfg(); buildSettings(); buildChart(); loadCandles(); loadAnalysis(); };
+    const g1 = document.createElement("div"); g1.className = "chk-grid"; g1.append(...checks);
+    const g2 = document.createElement("div"); g2.className = "param-grid"; g2.append(...params);
+    box.replaceChildren(g1, g2, reset);
+  }
+  const saveCfg = () => localStorage.setItem("tap_ind", JSON.stringify(state.cfg));
+
   document.documentElement.dataset.theme = localStorage.getItem("tap_theme") || "dark";
-  applyTheme();
   start();
 })();

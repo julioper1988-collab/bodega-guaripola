@@ -1,6 +1,6 @@
 # Definiciones matemáticas
 
-Notación: barra cerrada `t` (nunca la abierta), `O,H,L,C` en BID, `ATR = ATR(14, Wilder)`, `pt` = point del símbolo, `sp_t` = spread de la barra en precio. Todos los umbrales son parámetros configurables (valores por defecto entre paréntesis). **Regla anti-lookahead:** cualquier decisión en `t` usa solo datos `≤ t`.
+Notación: barra cerrada `t` (nunca la abierta), `O,H,L,C` en BID, `ATR = ATR(14)` (por defecto media simple del TR, igual que MT5; configurable a Wilder), `pt` = point del símbolo, `sp_t` = spread de la barra en precio. Todos los umbrales son parámetros configurables (valores por defecto entre paréntesis). **Regla anti-lookahead:** cualquier decisión en `t` usa solo datos `≤ t`.
 
 ---
 
@@ -8,8 +8,8 @@ Notación: barra cerrada `t` (nunca la abierta), `O,H,L,C` en BID, `ATR = ATR(14
 
 | Primitiva | Definición |
 |---|---|
-| **Pivot alto (k=3)** | `H_i > H_j ∀ j∈[i−k, i+k], j≠i`. Se confirma en `t = i+k` (no antes). |
-| **Pivot bajo** | simétrico con `L`. |
+| **Pivot alto (k=3)** | `H_i > H_j ∀ j∈[i−k, i)` y `H_i ≥ H_j ∀ j∈(i, i+k]` (con máximos iguales cuenta el primero). Se confirma en `t = i+k` (no antes). |
+| **Pivot bajo** | simétrico con `L` (`<` izquierda, `≤` derecha). |
 | **HH / HL / LH / LL** | Comparar pivot actual con el anterior del mismo tipo, con tolerancia `ε = 0.1·ATR`: HH si `P_n > P_{n−1}+ε`, LH si `P_n < P_{n−1}−ε`, igual si dentro de ε. |
 | **Pendiente EMA** | `slope_n = (EMA_n[t] − EMA_n[t−5]) / ATR[t]` |
 | **Nivel S/R** | Cluster de pivots cuyo precio difiere `≤ 0.25·ATR`; nivel = media; válido si `toques ≥ 2`; fuerza = `toques + 0.5·(pivots en últimos 100 bars)`. Soporte si nivel < C, resistencia si > C. |

@@ -12,7 +12,8 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 |---|---|
 | 1 Conexión MT5 | Código + tests con doble de prueba. **Pendiente verificación con terminal real (Windows).** |
 | 2 Dashboard | Gráfico en vivo, selector de instrumento/TF, BID/ASK/spread, estado de datos, tema claro/oscuro, responsive. Verificado en modo DEMO (escritorio + iPhone). **Pendiente con datos reales.** |
-| 3–9 | Pendiente |
+| 3 Motor técnico | EMA 9/20/50/100/200, RSI, MACD, ADX/±DI, ATR, Bollinger, VWAP (aprox.), Fibonacci, pivots HH/HL/LH/LL, tendencia por TF (M1–D1) con condiciones explicadas. Configurable desde el panel. Tests vs implementaciones de referencia + anti-lookahead. **Pendiente comparación contra MT5 real.** |
+| 4–9 | Pendiente |
 
 ## Fase 1 — puesta en marcha (Windows, terminal MT5 abierto y logueado en Exness)
 
@@ -54,6 +55,15 @@ Sin MT5 (solo para desarrollar UI): `CORE_DEMO_MODE=true` → banner amarillo **
 Flujo: navegador ⇄ core (token) ⇄ gateway (API key, solo servidor) ⇄ MT5. La vela abierta se actualiza con cada BID; al cambiar de barra se resincroniza con el servidor. Acceso remoto (iPhone): exponer el core solo vía túnel privado (Tailscale) o HTTPS con proxy inverso; nunca el gateway.
 
 Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
+
+## Fase 3 — motor técnico
+
+- `GET /api/chart?symbol&tf&count` → velas + series de indicadores (la última barra puede estar abierta).
+- `GET /api/analysis?symbol` → tendencia por TF **solo con velas cerradas**, condiciones cumplidas/faltantes, pivots, Fibonacci del último impulso, resumen H4+H1.
+- Parámetros opcionales: `rsi_n, atr_n, atr_method(sma|wilder), adx_n, macd_fast, macd_slow, macd_signal, macd_signal_method(sma|ema), bb_n, bb_k, pivot_k`.
+- Se piden 1500 barras extra de calentamiento para que EMA200 converja.
+
+**Verificación contra MT5** (criterio de aceptación): en el terminal agregar Moving Average (Exponential, Close), RSI, ATR, *ADX Wilder*, MACD, Bands con los mismos periodos y comparar los valores de las últimas velas cerradas con `/api/chart`. Equivalencias: ATR `sma` = ATR de MT5; MACD señal `sma` = MACD de MT5; ADX = "Average Directional Movement Index Wilder".
 
 ## Tests (cualquier SO)
 

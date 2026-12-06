@@ -90,3 +90,63 @@ def test_demo_source_ticks_change_version():
     v = d.version
     d._tick()
     assert d.version == v + 1
+
+
+# ---------- Fase 3 ----------
+import asyncio
+
+from services.core.store import CandleStore
+
+
+class SeqSource:
+    """Fuente sintética: velas M1 consecutivas; `now_bar` controla la última."""
+    demo = False
+
+    def __init__(self):
+        self.now_bar = 3000
+        self.calls = []
+
+    async def candles(self, symbol, tf, count):
+        self.calls.append(count)
+        start = self.now_bar - count + 1
+        cs = [{"time_utc": i * 60, "server_time": i * 60, "open": i, "high": i + 1, "low": i - 1,
+               "close": i + 0.5, "tick_volume": 1, "is_closed": i < self.now_bar} for i in range(start, self.now_bar + 1)]
+        return {"candles": cs, "status": "OK", "issues": []}
+
+
+def test_store_incremental_merge_and_gap_reload():
+    src = SeqSource()
+    t = [0.0]
+    st = CandleStore(src, clock=lambda: t[0])
+    run = asyncio.run
+    d = run(st.get("X", "M1", 2000))
+    assert src.calls == [2000] and len(d["candles"]) == 2000
+    t[0] = 1; src.now_bar += 2
+    d = run(st.get("X", "M1", 2000))
+    assert src.calls[-1] == 5
+    times = [c["server_time"] for c in d["candles"]]
+    assert times == sorted(set(times)) and times[-1] == src.now_bar * 60
+    assert all(c["is_closed"] for c in d["candles"][:-1]) and not d["candles"][-1]["is_closed"]
+    t[0] = 2; src.now_bar += 50  # hueco > 5 barras → recarga completa
+    run(st.get("X", "M1", 2000))
+    assert src.calls[-2:] == [5, 2000]
+    t[0] = 2.1  # < MIN_REFRESH → caché
+    n = len(src.calls)
+    run(st.get("X", "M1", 2000))
+    assert len(src.calls) == n
+
+
+def test_chart_and_analysis_demo():
+    tc = TestClient(create_app(settings(demo_mode=True), start_source=False))
+    r = tc.get("/api/chart?symbol=BTCUSDm&tf=M15&count=300", headers=H).json()
+    d = r["data"]
+    assert r["demo"] and len(d["candles"]) == 300 and len(d["indicators"]["ema200"]) == 300
+    assert d["indicators"]["ema200"][-1] is not None and d["signals_allowed"] is False
+    a = tc.get("/api/analysis?symbol=BTCUSDm", headers=H).json()["data"]
+    assert set(a["timeframes"]) == {"M1", "M5", "M15", "M30", "H1", "H4", "D1"}
+    for v in a["timeframes"].values():
+        assert v["reliable"] is False  # demo nunca es confiable
+        assert v["trend"] in ("ALCISTA", "BAJISTA", "LATERAL", "TRANSICION", "INSUFICIENTE")
+    assert "principal" in a["summary"]
+    assert tc.get("/api/chart?symbol=BTCUSDm&tf=M5&macd_fast=30&macd_slow=26", headers=H).status_code == 422
+    assert tc.get("/api/chart?symbol=BTCUSDm&tf=M5&atr_method=xx", headers=H).status_code == 422

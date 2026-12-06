@@ -15,8 +15,11 @@ from fastapi.staticfiles import StaticFiles
 
 from services.mt5_gateway.timeframes import TIMEFRAME_SECONDS
 
+from . import indicators as ind
+from . import mtf
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
+from .store import WARMUP, CandleStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
@@ -47,6 +50,9 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
 
     app = FastAPI(title="Trading AI Pro", version="0.2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.source = source
+    store = CandleStore(source)
+    app.state.store = store
+    analysis_cache: dict[tuple, dict] = {}
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -90,6 +96,72 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
             return envelope(await source.candles(symbol, tf, count))
         except SourceError as e:
             raise HTTPException(503, str(e)) from e
+
+    def params(
+        rsi_n: int = Query(14, ge=2, le=100), atr_n: int = Query(14, ge=2, le=100),
+        atr_method: str = Query("sma", pattern="^(sma|wilder)$"), adx_n: int = Query(14, ge=2, le=100),
+        macd_fast: int = Query(12, ge=2, le=100), macd_slow: int = Query(26, ge=3, le=200),
+        macd_signal: int = Query(9, ge=2, le=100), macd_signal_method: str = Query("sma", pattern="^(sma|ema)$"),
+        bb_n: int = Query(20, ge=2, le=200), bb_k: float = Query(2.0, gt=0, le=5),
+        pivot_k: int = Query(3, ge=1, le=10),
+    ) -> mtf.Params:
+        if macd_fast >= macd_slow:
+            raise HTTPException(422, "macd_fast debe ser < macd_slow")
+        return mtf.Params(rsi_n=rsi_n, atr_n=atr_n, atr_method=atr_method, adx_n=adx_n, macd_fast=macd_fast,
+                          macd_slow=macd_slow, macd_signal=macd_signal, macd_signal_method=macd_signal_method,
+                          bb_n=bb_n, bb_k=bb_k, pivot_k=pivot_k)
+
+    def _check_sym_tf(symbol: str, tf: str) -> None:
+        if symbol not in s.symbol_list:
+            raise HTTPException(404, "Símbolo no habilitado")
+        if tf not in TIMEFRAME_SECONDS:
+            raise HTTPException(422, "Temporalidad inválida")
+
+    @app.get("/api/chart", dependencies=[Depends(auth)])
+    async def chart(symbol: str, tf: str = "M5", count: int = Query(500, ge=10, le=2500),
+                    p: mtf.Params = Depends(params)):
+        """Velas + series de indicadores (incluye la vela abierta: valores de la última barra pueden cambiar)."""
+        _check_sym_tf(symbol, tf)
+        try:
+            d = await store.get(symbol, tf, count + WARMUP)
+        except SourceError as e:
+            raise HTTPException(503, str(e)) from e
+        cs = d["candles"]
+
+        def work():
+            series = mtf.compute(cs, p)
+            keys = [f"ema{n}" for n in mtf.EMA_PERIODS] + ["rsi", "atr", "adx", "pdi", "ndi", "macd",
+                    "macd_signal", "macd_hist", "bb_mid", "bb_upper", "bb_lower", "vwap"]
+            return {k: ind.to_list(series[k][-count:]) for k in keys}
+
+        series = await asyncio.to_thread(work)
+        return envelope({"symbol": symbol, "tf": tf, "status": d["status"], "issues": d["issues"],
+                         "signals_allowed": d["signals_allowed"], "candles": cs[-count:],
+                         "indicators": series, "params": p.__dict__,
+                         "notes": {"vwap": "aproximado: usa volumen de ticks", "volume": "volumen de ticks"}})
+
+    @app.get("/api/analysis", dependencies=[Depends(auth)])
+    async def analysis(symbol: str, p: mtf.Params = Depends(params)):
+        """Tendencia por temporalidad calculada SOLO con velas cerradas."""
+        _check_sym_tf(symbol, "M5")
+        per_tf: dict[str, dict] = {}
+        for tf in mtf.TREND_TFS:
+            try:
+                d = await store.get(symbol, tf, 300 + WARMUP)
+            except SourceError as e:
+                per_tf[tf] = {"trend": "SIN_DATOS", "reason": str(e), "status": "DISCONNECTED"}
+                continue
+            closed = [c for c in d["candles"] if c["is_closed"]]
+            key = (symbol, tf, closed[-1]["server_time"] if closed else 0, tuple(p.__dict__.items()))
+            res = None if source.demo else analysis_cache.get(key)
+            if res is None:
+                res = await asyncio.to_thread(mtf.classify, closed, p)
+                analysis_cache[key] = res
+                if len(analysis_cache) > 500:
+                    analysis_cache.pop(next(iter(analysis_cache)))
+            per_tf[tf] = {**res, "role": mtf.ROLE[tf], "status": d["status"],
+                          "reliable": d["status"] in ("OK", "DEGRADED") and not source.demo}
+        return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf)})
 
     @app.websocket("/api/ws")
     async def ws(websocket: WebSocket, token: str | None = Query(default=None)):

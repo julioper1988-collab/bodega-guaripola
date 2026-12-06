@@ -76,10 +76,26 @@ dialog label { display: flex; flex-direction: column; gap: 4px; }
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   .quote { margin-left: 0; width: 100%; justify-content: space-between; order: 5; }
-  .chart-wrap { min-height: 55vh; }
+  .chart-wrap { min-height: 75vh; }
 }
 @media (max-width: 480px) {
   .topbar { gap: 8px; }
   .tfs { width: 100%; justify-content: space-between; order: 4; }
   .tfs button { flex: 1; padding: 4px 0; }
 }
+
+.small { font-size: 11px; margin-top: 6px !important; }
+.mtf { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.mtf th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; padding: 2px 4px; }
+.mtf td { padding: 4px; border-top: 1px solid var(--border); }
+.mtf-row { cursor: pointer; }
+.mtf-row td:nth-child(2) { font-weight: 600; }
+.mtf-detail td { white-space: pre-line; font-size: 12px; color: var(--muted); background: var(--panel-2); }
+details.card summary { cursor: pointer; list-style: none; }
+details.card summary h3 { display: inline; }
+.chk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
+.chk { display: flex; align-items: center; gap: 4px; font-size: 13px; border-left: 3px solid var(--sw, transparent); padding-left: 4px; }
+.chk input { min-height: auto; }
+.param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.param { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
+.param input, .param select { min-height: 30px; padding: 4px 6px; width: 100%; }

@@ -46,10 +46,22 @@
         </dl>
         <ul id="q-issues" class="issues"></ul>
       </div>
-      <div class="card pending"><h3>Tendencia por temporalidad</h3><p class="muted">Fase 3 — motor técnico.</p></div>
+      <div class="card">
+        <h3>Tendencia por temporalidad</h3>
+        <p id="mtf-summary" class="muted">Calculando…</p>
+        <table class="mtf">
+          <thead><tr><th>TF</th><th>Tendencia</th><th>ADX</th><th>RSI</th><th></th></tr></thead>
+          <tbody id="mtf-body"></tbody>
+        </table>
+        <p class="muted small">Solo velas cerradas. Toque una fila para ver condiciones.</p>
+      </div>
       <div class="card pending"><h3>Radar de oportunidades</h3><p class="muted">Fase 4 — estrategias.</p></div>
       <div class="card pending"><h3>Calculadora de riesgo</h3><p class="muted">Fase 5.</p></div>
       <div class="card pending"><h3>Análisis IA</h3><p class="muted">Fase 6.</p></div>
+      <details class="card">
+        <summary><h3>Indicadores</h3></summary>
+        <div id="ind-settings"></div>
+      </details>
     </aside>
   </main>
 
