@@ -9,6 +9,7 @@ class CoreSettings(BaseSettings):
     demo_mode: bool = False            # datos FICTICIOS, siempre etiquetados como DEMO
     dashboard_token: str = ""          # temporal hasta Supabase Auth (Fase 9)
     symbols: str = "BTCUSDm"
+    db_path: str = "data/signals.db"   # SQLite local (historial de señales); demo usa *_demo.db
     host: str = "127.0.0.1"
     port: int = 8000
 

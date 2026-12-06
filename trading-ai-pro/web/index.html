@@ -35,6 +35,28 @@
       <div id="chart" class="chart"></div>
     </section>
 
+    <section class="radar card" id="radar">
+      <div class="radar-head">
+        <h3>Radar de oportunidades</h3>
+        <span id="engine-status" class="muted"></span>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-scope="active">Activas</button>
+          <button type="button" class="tab" data-scope="history">Historial</button>
+        </div>
+      </div>
+      <div class="filters">
+        <select id="f-style" aria-label="Estilo"><option value="">Estilo: todos</option><option value="intraday">Intraday</option><option value="scalping">Scalping</option></select>
+        <select id="f-dir" aria-label="Dirección"><option value="">Dirección: todas</option><option>BUY</option><option>SELL</option></select>
+        <select id="f-tf" aria-label="Temporalidad"><option value="">TF: todas</option><option>M1</option><option>M5</option><option>M15</option><option>M30</option></select>
+        <select id="f-strat" aria-label="Estrategia"><option value="">Estrategia: todas</option></select>
+        <select id="f-state" aria-label="Estado"><option value="">Estado: todos</option><option value="confirmed">Confirmadas / en curso</option><option value="pending">Pendientes</option></select>
+        <label class="inline">Score ≥ <input id="f-score" type="number" min="0" max="100" value="0"></label>
+        <label class="inline">RR(TP2) ≥ <input id="f-rr" type="number" min="0" step="0.1" value="0"></label>
+      </div>
+      <p class="muted small">Puntuación = confluencia técnica (0–100), no probabilidad de éxito. Señales hipotéticas: no son operaciones ejecutadas.</p>
+      <div id="radar-list"></div>
+    </section>
+
     <aside class="side">
       <div class="card">
         <h3>Calidad de datos</h3>
@@ -55,7 +77,6 @@
         </table>
         <p class="muted small">Solo velas cerradas. Toque una fila para ver condiciones.</p>
       </div>
-      <div class="card pending"><h3>Radar de oportunidades</h3><p class="muted">Fase 4 — estrategias.</p></div>
       <div class="card pending"><h3>Calculadora de riesgo</h3><p class="muted">Fase 5.</p></div>
       <div class="card pending"><h3>Análisis IA</h3><p class="muted">Fase 6.</p></div>
       <details class="card">
@@ -64,6 +85,11 @@
       </details>
     </aside>
   </main>
+
+  <dialog id="sig-dialog" class="sig-dialog">
+    <div class="sig-dialog-head"><h3 id="sd-title"></h3><button type="button" id="sd-close" class="btn-ghost">Cerrar</button></div>
+    <div id="sd-body"></div>
+  </dialog>
 
   <dialog id="login">
     <form method="dialog" id="login-form">

@@ -19,6 +19,8 @@ from . import indicators as ind
 from . import mtf
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
+from .engine import Engine
+from .signals import SignalManager, SignalRepo
 from .store import WARMUP, CandleStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -28,7 +30,8 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
        "connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'")
 
 
-def create_app(settings: CoreSettings | None = None, source=None, start_source: bool = True) -> FastAPI:
+def create_app(settings: CoreSettings | None = None, source=None, start_source: bool = True,
+               db_path: str | None = None) -> FastAPI:
     s = settings or CoreSettings()
     if len(s.dashboard_token) < 24:
         raise RuntimeError("CORE_DASHBOARD_TOKEN obligatorio (>= 24 caracteres)")
@@ -44,15 +47,21 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     async def lifespan(app: FastAPI):
         if start_source:
             await source.start()
+            await engine.start()
         yield
         if start_source:
+            await engine.stop()
             await source.stop()
 
     app = FastAPI(title="Trading AI Pro", version="0.2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.source = source
     store = CandleStore(source)
     app.state.store = store
-    analysis_cache: dict[tuple, dict] = {}
+    # Señales DEMO en base separada para no mezclarlas nunca con las reales
+    repo = SignalRepo(db_path or (s.db_path.replace(".db", "_demo.db") if source.demo else s.db_path))
+    manager = SignalManager(repo)
+    engine = Engine(source, store, manager, s.symbol_list)
+    app.state.engine, app.state.manager = engine, manager
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -73,7 +82,8 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
             raise HTTPException(401, "No autorizado")
 
     def envelope(data) -> dict:
-        return {"demo": source.demo, "gateway_reachable": source.reachable, "data": data}
+        return {"demo": source.demo, "gateway_reachable": source.reachable, "data": data,
+                "signals_version": manager.version, "engine": engine.status}
 
     @app.get("/api/config", dependencies=[Depends(auth)])
     def config():
@@ -144,24 +154,21 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     async def analysis(symbol: str, p: mtf.Params = Depends(params)):
         """Tendencia por temporalidad calculada SOLO con velas cerradas."""
         _check_sym_tf(symbol, "M5")
-        per_tf: dict[str, dict] = {}
-        for tf in mtf.TREND_TFS:
-            try:
-                d = await store.get(symbol, tf, 300 + WARMUP)
-            except SourceError as e:
-                per_tf[tf] = {"trend": "SIN_DATOS", "reason": str(e), "status": "DISCONNECTED"}
-                continue
-            closed = [c for c in d["candles"] if c["is_closed"]]
-            key = (symbol, tf, closed[-1]["server_time"] if closed else 0, tuple(p.__dict__.items()))
-            res = None if source.demo else analysis_cache.get(key)
-            if res is None:
-                res = await asyncio.to_thread(mtf.classify, closed, p)
-                analysis_cache[key] = res
-                if len(analysis_cache) > 500:
-                    analysis_cache.pop(next(iter(analysis_cache)))
-            per_tf[tf] = {**res, "role": mtf.ROLE[tf], "status": d["status"],
-                          "reliable": d["status"] in ("OK", "DEGRADED") and not source.demo}
+        per_tf = await engine.analysis(symbol, p)
         return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf)})
+
+    @app.get("/api/signals", dependencies=[Depends(auth)])
+    def signals(symbol: str | None = None, scope: str = Query("active", pattern="^(active|history|all)$"),
+                limit: int = Query(200, ge=1, le=1000)):
+        active = {"active": True, "history": False, "all": None}[scope]
+        return envelope({"signals": repo.list(symbol, active, limit), "discarded": engine.discarded[-20:]})
+
+    @app.get("/api/signals/{sid}", dependencies=[Depends(auth)])
+    def signal_detail(sid: str):
+        sig = repo.get(sid)
+        if not sig:
+            raise HTTPException(404, "Señal no encontrada")
+        return envelope({"signal": sig, "events": repo.events(sid)})
 
     @app.websocket("/api/ws")
     async def ws(websocket: WebSocket, token: str | None = Query(default=None)):
@@ -169,11 +176,11 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
             await websocket.close(code=1008)
             return
         await websocket.accept()
-        last = -1
+        last = None
         try:
             while True:
-                if source.version != last:
-                    last = source.version
+                if (source.version, manager.version) != last:
+                    last = (source.version, manager.version)
                     await websocket.send_json(envelope(source.latest))
                 await asyncio.sleep(0.2)
         except (WebSocketDisconnect, RuntimeError):

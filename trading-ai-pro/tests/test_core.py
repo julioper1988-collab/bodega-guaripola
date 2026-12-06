@@ -11,7 +11,7 @@ H = {"Authorization": f"Bearer {TOKEN}"}
 
 
 def settings(**kw):
-    base = dict(dashboard_token=TOKEN, symbols="BTCUSDm", _env_file=None)
+    base = dict(dashboard_token=TOKEN, symbols="BTCUSDm", db_path=":memory:", _env_file=None)
     base.update(kw)
     return CoreSettings(**base)
 
@@ -150,3 +150,32 @@ def test_chart_and_analysis_demo():
     assert "principal" in a["summary"]
     assert tc.get("/api/chart?symbol=BTCUSDm&tf=M5&macd_fast=30&macd_slow=26", headers=H).status_code == 422
     assert tc.get("/api/chart?symbol=BTCUSDm&tf=M5&atr_method=xx", headers=H).status_code == 422
+
+
+def test_engine_demo_signals_endpoint():
+    app = create_app(settings(demo_mode=True), start_source=False)
+    eng = app.state.engine
+    asyncio.run(eng.step())
+    assert eng.status["BTCUSDm"]["active"] is True
+    tc = TestClient(app)
+    r = tc.get("/api/signals?symbol=BTCUSDm", headers=H).json()
+    assert r["demo"] is True and "signals" in r["data"]
+    for sg in r["data"]["signals"]:
+        assert sg["demo"] is True and "DEMO" in sg["warnings"][0]
+        assert 0 <= sg["score"] <= 100 and sg["timeframe"] in ("M1", "M5", "M15", "M30")
+        d = tc.get(f"/api/signals/{sg['id']}", headers=H).json()["data"]
+        assert d["events"][0]["seq"] == 1
+    assert tc.get("/api/signals/nope", headers=H).status_code == 404
+    print("señales demo:", len(r["data"]["signals"]))
+
+
+def test_engine_suspended_when_data_not_allowed():
+    src = DemoSource(["BTCUSDm"])
+    src.demo = False                      # simula fuente real con datos STALE
+    src.latest["symbols"][0]["signals_allowed"] = False
+    src.latest["symbols"][0]["status"] = "STALE"
+    app = create_app(settings(gateway_api_key="k" * 32), source=src, start_source=False)
+    asyncio.run(app.state.engine.step())
+    st = app.state.engine.status["BTCUSDm"]
+    assert st["active"] is False and "STALE" in st["reason"]
+    assert app.state.manager.active == {}

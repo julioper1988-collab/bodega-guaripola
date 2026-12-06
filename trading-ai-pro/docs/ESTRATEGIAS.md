@@ -47,8 +47,8 @@ Notación: barra cerrada `t` (nunca la abierta), `O,H,L,C` en BID, `ATR = ATR(14
 - **SL** = extremo estructural ± `buffer` donde `buffer = max(0.3·ATR, 2·spread)`.
 - **R** = `|entrada − SL|`.
 - **TP1** = `entrada ± 1.0R`, o el nivel opuesto más cercano si su RR ≥ 1.0 y < 1.5.
-- **TP2** = siguiente S/R opuesto si RR ≥ 1.5, si no `±2R`.
-- **TP3** = extensión Fibonacci 1.618 del último impulso si RR ≥ 2.5, si no `±3R`.
+- **TP2** = primer S/R opuesto con RR en [1.5, 3], si no `±2R`.
+- **TP3** = extensión Fibonacci 1.618 del último impulso si RR en [2.5, 5], si no `±3R` (siempre más allá de TP2).
 - **Vigencia** = `n_exp` barras del TF de la señal (12) sin alcanzar la entrada → Expirada.
 - **Filtros duros (descartan, no puntúan)**: `data_status≠OK`, `spread > máx`, `RR(TP2) < 1.2`, lotaje mínimo > riesgo permitido, evento de alto impacto en ±15 min (cuando exista módulo de noticias), señal duplicada.
 
@@ -74,7 +74,7 @@ Cada transición se guarda en `signal_events` con `seq`, hora del servidor, prec
 | B2 Ruptura resistencia | Resistencia R, `T_ctx` ≠ bajista | `C_t > R + 0.1ATR`, `body ≥ 0.6·rng`, vol_ticks > SMA20 | C_t | `min(L_t, R) − buffer` | `C < R` en 2 barras |
 | B3 Retest | B2 ocurrido en b | Retest de R (def.) + vela alcista | `R + 0.1ATR` límite | `R − buffer` | `C < R − 0.25ATR` |
 | B4 Cruce EMA | — | EMA9 cruza ↑ EMA20; ambas > EMA50; slope_50 > 0 | C_t | último pivot bajo − buffer | EMA9 < EMA20 |
-| B5 Pullback EMA | Tendencia alcista TF | `L_t ≤ EMA_n + 0.1ATR` y `C_t > EMA_n` (n∈{9,20,50}) | C_t | `min(L_t, EMA_n) − buffer` | `C < EMA50` |
+| B5 Pullback EMA | Tendencia alcista TF; `max_{j∈[t−5,t)} (C_j − EMA_n,j) ≥ 0.5ATR` y `L_{t−1} > EMA_n + 0.1ATR` (primer contacto) | `L_t ≤ EMA_n + 0.1ATR` y `C_t > EMA_n` (n∈{9,20,50}) | C_t | `min(L_t, EMA_n) − buffer` | `C < EMA50` |
 | B6 Reversión | Tendencia bajista madura o barrido de mínimo | CHoCH alcista en TF de setup | C_t / retest | pivot bajo − buffer | nuevo LL |
 | B7 Divergencia | Divergencia regular alcista en pivot bajo | Cierre > máximo de la vela del pivot | C_t | pivot − buffer | `C < pivot` |
 | B8 Rango | Rango lateral válido | Rechazo en piso (`L ≤ piso+0.2ATR`, `C > piso`) | C_t | `piso − buffer` | ruptura del piso |
@@ -82,7 +82,13 @@ Cada transición se guarda en `signal_events` con `seq`, hora del servidor, prec
 | S1–S8 | Simétricas de B1–B8 | | | | |
 | S9 Falsa ruptura alcista | Bull trap en resistencia | Definición de falsa ruptura | C_t (BID) | `H_trap + buffer` | `C > H_trap` |
 
-Cada estrategia es una función pura `detect(ctx) -> list[SetupCandidate]` versionada en `strategy_configs`.
+Cada estrategia es una función pura `detect(ctx) -> list[Setup]` (`services/core/strategies.py`, `STRATEGY_VERSION`).
+
+Notas de implementación (v1):
+- Estado inicial según lo cumplido en la última vela cerrada: VIGILANDO/ACERCANDOSE (cerca del nivel), ESPERANDO_CIERRE (nivel tocado sin vela de rechazo), ESPERANDO_RETEST (ruptura sin retesteo), CONFIRMACION_PARCIAL (trigger sin todos los filtros), CONFIRMADA.
+- S5 requiere tendencia bajista del TF; B2/S2 se omiten si el contexto es opuesto.
+- Clave de deduplicación: símbolo|estrategia|TF|dirección|referencia (nivel o barra). Tras cerrarse, la misma clave no genera señal hasta pasar `expiry_bars` velas.
+- Pendiente: canales (regresión sobre pivots) — no usado por ninguna estrategia v1.
 
 ---
 

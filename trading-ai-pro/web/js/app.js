@@ -56,7 +56,7 @@
 
   function buildChart() {
     if (chart) chart.remove();
-    ind = {}; fibLines = [];
+    ind = {}; fibLines = []; state.sigLines = [];
     chart = LWC.createChart($("chart"), {
       autoSize: true,
       timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 },
@@ -253,6 +253,10 @@
 
   function onStatus(env) {
     state.lastMsgAt = Date.now();
+    if (env.signals_version !== state.sigVersion) { state.sigVersion = env.signals_version; scheduleSignals(); }
+    const es = env.engine?.[state.symbol];
+    $("engine-status").textContent = es ? `Motor: ${es.active ? "activo" : "suspendido"} · ${es.reason}` : "Motor: iniciando…";
+    $("engine-status").className = es?.active ? "up" : "down";
     state.demo = env.demo;
     $("demo-banner").hidden = !env.demo;
     const st = env.data;
@@ -269,14 +273,15 @@
     const cls = { OK: "pill-ok", DEGRADED: "pill-warn" }[snap.status] || "pill-bad";
     pill.className = `pill ${cls}`;
     pill.textContent = env.demo ? `DEMO · ${snap.status}` : snap.status;
-    $("q-signals").textContent = snap.signals_allowed ? "permitidas" : "suspendidas";
-    $("q-signals").className = snap.signals_allowed ? "up" : "down";
+    $("q-signals").textContent = env.demo ? "solo DEMO (ficticias)" : snap.signals_allowed ? "permitidas" : "suspendidas";
+    $("q-signals").className = env.demo ? "warn" : snap.signals_allowed ? "up" : "down";
     const t = snap.tick;
     if (t) {
       $("bid").textContent = fmt(t.bid);
       $("ask").textContent = fmt(t.ask);
       $("spread").textContent = `${t.spread_points} pts`;
       $("q-age").textContent = `${t.age_seconds.toFixed(1)} s`;
+      state.lastTick = t;
       document.title = `${fmt(t.bid)} · ${state.symbol} · Trading AI Pro`;
       if (env.gateway_reachable && st.terminal.connected) onTick(t);
     }
@@ -329,7 +334,7 @@
     buildChart(); loadCandles();
   };
 
-  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); loadAnalysis(); };
+  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); loadAnalysis(); loadSignals(); };
 
   $("login-form").addEventListener("submit", () => {
     state.token = $("token").value.trim();
@@ -351,11 +356,135 @@
     buildChart();
     await loadCandles();
     loadAnalysis();
+    loadSignals();
     clearInterval(state.anaTimer);
     state.anaTimer = setInterval(loadAnalysis, 30000);
     if (state.ws) { state.ws.onclose = null; state.ws.close(); }
     connectWs();
   }
+
+  // ---------- radar de oportunidades (Fase 4) ----------
+  const PENDING = ["VIGILANDO", "ACERCANDOSE", "ESPERANDO_CIERRE", "ESPERANDO_RETEST", "CONFIRMACION_PARCIAL"];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const px = (v) => (v == null ? "—" : Number(v).toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  state.scope = "active"; state.signals = []; state.sigLines = [];
+
+  function scheduleSignals() { clearTimeout(state.sigTimer); state.sigTimer = setTimeout(loadSignals, 300); }
+
+  async function loadSignals() {
+    try {
+      const res = await api(`/api/signals?symbol=${encodeURIComponent(state.symbol)}&scope=${state.scope}`);
+      state.signals = res.data.signals;
+      const sel = $("f-strat"), cur = sel.value;
+      const names = [...new Map(state.signals.map((x) => [x.strategy_code, x.strategy_name])).entries()].sort();
+      sel.replaceChildren(new Option("Estrategia: todas", ""), ...names.map(([c, n]) => new Option(`${c} · ${n}`, c, false, c === cur)));
+      renderRadar();
+    } catch (e) { if (e.message !== "401") $("radar-list").replaceChildren(el("p", "empty", `Error: ${e.message}`)); }
+  }
+
+  function filtered() {
+    const f = (id) => $(id).value;
+    return state.signals.filter((x) =>
+      (!f("f-style") || x.style === f("f-style")) && (!f("f-dir") || x.direction === f("f-dir")) &&
+      (!f("f-tf") || x.timeframe === f("f-tf")) && (!f("f-strat") || x.strategy_code === f("f-strat")) &&
+      (!f("f-state") || (f("f-state") === "pending") === PENDING.includes(x.state)) &&
+      x.score >= Number(f("f-score") || 0) && x.rr2 >= Number(f("f-rr") || 0));
+  }
+
+  function lastBid() {
+    const t = state.lastTick; return t ? t : null;
+  }
+
+  function sigCard(x) {
+    const c = el("div", "sig");
+    c.append(el("div", `dir ${x.direction}`, x.direction));
+    const m = el("div", "sig-main");
+    const title = el("div", "sig-title", `${x.strategy_code} · ${x.strategy_name}`);
+    if (x.counter_trend) title.append(el("span", "tag warn", "contratendencia"));
+    if (x.demo) title.append(el("span", "tag warn", "DEMO"));
+    m.append(title);
+    const stCls = PENDING.includes(x.state) ? "warn" : ["SL_ALCANZADO", "INVALIDADA", "EXPIRADA"].includes(x.state) ? "bad" : "ok";
+    const meta = el("div", "sig-meta", `${x.timeframe} · ${x.style} · `);
+    meta.append(el("span", `tag ${stCls}`, x.state_label));
+    const t = lastBid();
+    if (t && state.scope === "active") {
+      const cur = x.entry_side === "ASK" ? t.ask : t.bid;
+      meta.append(document.createTextNode(` · a ${(Math.abs(cur - x.entry) / x.context.atr).toFixed(2)} ATR de la entrada`));
+    }
+    m.append(meta);
+    c.append(m);
+    const sc = el("div", "score"); sc.append(el("b", null, x.score.toFixed(0)));
+    const bar = el("div", "bar"); const fill = el("i"); fill.style.width = `${x.score}%`; bar.append(fill); sc.append(bar);
+    c.append(sc);
+    const lv = el("div", "sig-levels");
+    lv.append(el("span", null, `Entrada ${px(x.entry_low)}–${px(x.entry_high)} (${x.entry_side})`),
+      el("span", "down", `SL ${px(x.stop_loss)}`),
+      ...[1, 2, 3].map((k) => el("span", "up", `TP${k} ${px(x[`tp${k}`])} (${x[`rr${k}`]}R)`)));
+    if (state.scope === "history") lv.append(el("span", null, `Resultado: ${x.outcome} · MFE ${x.mfe}R · MAE ${x.mae}R`));
+    c.append(lv);
+    c.onclick = () => openSignal(x.id);
+    return c;
+  }
+
+  function renderRadar() {
+    const list = filtered().sort((a, b) => b.score - a.score);
+    const box = $("radar-list");
+    if (!list.length) { box.replaceChildren(el("p", "empty", state.scope === "active" ? "Sin oportunidades activas que cumplan los filtros." : "Sin historial.")); return; }
+    if (state.scope === "history") { box.replaceChildren(...list.map(sigCard)); return; }
+    const conf = list.filter((x) => !PENDING.includes(x.state)), pend = list.filter((x) => PENDING.includes(x.state));
+    box.replaceChildren(
+      el("div", "group-title", `Confirmadas / en curso (${conf.length})`), ...(conf.length ? conf.map(sigCard) : [el("p", "empty", "Ninguna.")]),
+      el("div", "group-title", `Pendientes de confirmación (${pend.length})`), ...(pend.length ? pend.map(sigCard) : [el("p", "empty", "Ninguna.")]));
+  }
+
+  async function openSignal(id) {
+    let d;
+    try { d = (await api(`/api/signals/${id}`)).data; } catch { return; }
+    const x = d.signal, b = $("sd-body");
+    $("sd-title").textContent = `${x.direction} · ${x.strategy_code} ${x.strategy_name} · ${x.symbol} ${x.timeframe}`;
+    const sec = (t) => el("h4", null, t);
+    const ul = (items) => { const u = el("ul"); items.forEach((i) => u.append(typeof i === "string" ? el("li", null, i) : i)); return u; };
+    const lvl = el("table");
+    [["Estado", x.state_label], ["Puntuación", `${x.score} / 100${x.counter_trend ? " (×0.8 contratendencia)" : ""}`],
+     ["Entrada", `${px(x.entry_low)} – ${px(x.entry_high)} (${x.entry_side})`], ["Stop Loss", `${px(x.stop_loss)} (${x.exit_side})`],
+     ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
+     ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
+     ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
+    ].forEach(([k, v]) => { const tr = el("tr"); tr.append(el("th", null, k), el("td", null, v)); lvl.append(tr); });
+    const brk = el("table");
+    const hr = el("tr"); ["Componente", "Peso", "Aporte", "Detalle"].forEach((h) => hr.append(el("th", null, h))); brk.append(hr);
+    x.score_breakdown.forEach((c) => {
+      const tr = el("tr"); tr.append(el("td", c.met ? "up" : "muted", `${c.met ? "✔" : "✘"} ${c.label}`), el("td", "num", c.weight),
+        el("td", "num", c.points), el("td", "muted", c.detail)); brk.append(tr);
+    });
+    const ev = el("table");
+    d.events.forEach((e) => { const tr = el("tr"); tr.append(el("td", null, new Date(e.event_time).toLocaleString()), el("td", null, e.label),
+      el("td", "num", e.price != null ? `${px(e.price)} ${e.price_side || ""}` : ""), el("td", "muted", e.detail.reason || "")); ev.append(tr); });
+    const show = el("button", null, "Ver en el gráfico"); show.type = "button";
+    show.onclick = () => { $("sig-dialog").close(); showOnChart(x); };
+    b.replaceChildren(sec("Niveles"), lvl, sec("Motivos técnicos"), ul(x.reasons),
+      sec("Condiciones de confirmación"), ul(x.confirm_conditions.map((c) => el("li", c.ok ? "up" : "down", `${c.ok ? "✔" : "✘"} ${c.cond}`))),
+      sec("Puntuación (transparente)"), brk, el("p", "muted small", x.score_note),
+      sec("Advertencias"), ul(x.warnings), sec("Eventos"), ev, el("p"), show);
+    $("sig-dialog").showModal();
+  }
+
+  async function showOnChart(x) {
+    if (state.tf !== x.timeframe) { state.tf = x.timeframe; buildTfs(Object.keys(TF_SECS)); await loadCandles(); }
+    state.sigLines.forEach((l) => candles.removePriceLine(l)); state.sigLines = [];
+    const add = (price, color, title, style = 0) => state.sigLines.push(candles.createPriceLine({ price, color, title, lineWidth: 2, lineStyle: style, axisLabelVisible: true }));
+    add(x.entry_high, css("--accent"), `Entrada ${x.entry_side}`, 2); add(x.entry_low, css("--accent"), "", 2);
+    add(x.stop_loss, css("--down"), `SL ${x.exit_side}`);
+    [1, 2, 3].forEach((k) => add(x[`tp${k}`], css("--up"), `TP${k}`, 1));
+    $("chart").scrollIntoView({ behavior: "smooth" });
+  }
+
+  document.querySelectorAll("#radar .tab").forEach((t) => (t.onclick = () => {
+    document.querySelectorAll("#radar .tab").forEach((x) => x.classList.toggle("active", x === t));
+    state.scope = t.dataset.scope; loadSignals();
+  }));
+  ["f-style", "f-dir", "f-tf", "f-strat", "f-state", "f-score", "f-rr"].forEach((id) => $(id).addEventListener("input", renderRadar));
+  $("sd-close").onclick = () => $("sig-dialog").close();
 
   // ---------- panel de configuración de indicadores ----------
   const SHOW_LABELS = { ema9: "EMA 9", ema20: "EMA 20", ema50: "EMA 50", ema100: "EMA 100", ema200: "EMA 200",

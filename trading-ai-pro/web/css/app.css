@@ -99,3 +99,47 @@ details.card summary h3 { display: inline; }
 .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .param { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
 .param input, .param select { min-height: 30px; padding: 4px 6px; width: 100%; }
+
+/* ---------- Radar (Fase 4) ---------- */
+.layout { grid-template-areas: "chart side" "radar side"; grid-template-rows: auto auto; }
+.chart-wrap { grid-area: chart; } .side { grid-area: side; } .radar { grid-area: radar; }
+.radar-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.radar-head h3 { margin: 0; }
+.tabs { margin-left: auto; display: flex; gap: 2px; background: var(--panel-2); border-radius: 6px; padding: 2px; }
+.tab { border: 0; background: transparent; min-height: 28px; padding: 3px 10px; color: var(--muted); }
+.tab.active { background: var(--accent); color: #fff; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.filters select, .filters input { min-height: 30px; padding: 3px 6px; font-size: 13px; }
+.filters .inline { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.filters .inline input { width: 64px; }
+.group-title { font-size: 12px; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; letter-spacing: .5px; }
+.sig { display: grid; grid-template-columns: 56px 1fr auto; gap: 4px 10px; align-items: center;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; cursor: pointer; background: var(--panel-2); }
+.sig:hover { border-color: var(--accent); }
+.dir { font-weight: 800; text-align: center; border-radius: 6px; padding: 4px 0; font-size: 12px; }
+.dir.BUY { background: color-mix(in srgb, var(--up) 20%, transparent); color: var(--up); }
+.dir.SELL { background: color-mix(in srgb, var(--down) 20%, transparent); color: var(--down); }
+.sig-main { min-width: 0; }
+.sig-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig-meta { font-size: 12px; color: var(--muted); }
+.sig-levels { grid-column: 2 / 4; font-size: 12px; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.score { text-align: right; }
+.score b { font-size: 18px; }
+.bar { height: 4px; background: var(--border); border-radius: 2px; width: 70px; margin-top: 2px; }
+.bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--border); color: var(--text); margin-left: 4px; }
+.tag.warn { background: color-mix(in srgb, var(--warn) 25%, transparent); color: var(--warn); }
+.tag.ok { background: color-mix(in srgb, var(--up) 25%, transparent); color: var(--up); }
+.tag.bad { background: color-mix(in srgb, var(--down) 25%, transparent); color: var(--down); }
+.empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+.sig-dialog { width: min(720px, 96vw); max-height: 90vh; }
+.sig-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.sig-dialog h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+.sig-dialog table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sig-dialog td, .sig-dialog th { padding: 4px 6px; border-top: 1px solid var(--border); text-align: left; }
+.sig-dialog ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.hist td.num { text-align: right; }
+@media (max-width: 900px) {
+  .layout { grid-template-areas: "chart" "radar" "side"; }
+  .sig-levels { grid-column: 1 / 4; }
+}

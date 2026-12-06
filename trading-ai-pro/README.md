@@ -13,7 +13,8 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 1 Conexión MT5 | Código + tests con doble de prueba. **Pendiente verificación con terminal real (Windows).** |
 | 2 Dashboard | Gráfico en vivo, selector de instrumento/TF, BID/ASK/spread, estado de datos, tema claro/oscuro, responsive. Verificado en modo DEMO (escritorio + iPhone). **Pendiente con datos reales.** |
 | 3 Motor técnico | EMA 9/20/50/100/200, RSI, MACD, ADX/±DI, ATR, Bollinger, VWAP (aprox.), Fibonacci, pivots HH/HL/LH/LL, tendencia por TF (M1–D1) con condiciones explicadas. Configurable desde el panel. Tests vs implementaciones de referencia + anti-lookahead. **Pendiente comparación contra MT5 real.** |
-| 4–9 | Pendiente |
+| 4 Estrategias | 18 reglas (B1–B9, S1–S9), SL/TP1-3 con RR, puntuación 0–100 desglosada, máquina de estados por tick (BID/ASK), historial SQLite, radar con filtros y detalle. Probado con series sintéticas y DEMO. **Pendiente con datos reales y backtesting (Fase 7) antes de confiar en pesos/reglas.** |
+| 5–9 | Pendiente |
 
 ## Fase 1 — puesta en marcha (Windows, terminal MT5 abierto y logueado en Exness)
 
@@ -64,6 +65,14 @@ Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
 - Se piden 1500 barras extra de calentamiento para que EMA200 converja.
 
 **Verificación contra MT5** (criterio de aceptación): en el terminal agregar Moving Average (Exponential, Close), RSI, ATR, *ADX Wilder*, MACD, Bands con los mismos periodos y comparar los valores de las últimas velas cerradas con `/api/chart`. Equivalencias: ATR `sma` = ATR de MT5; MACD señal `sma` = MACD de MT5; ADX = "Average Directional Movement Index Wilder".
+
+## Fase 4 — estrategias y radar
+
+- Motor en segundo plano: al cerrar cada vela de M1/M5 (scalping) y M15/M30 (intraday) ejecuta las 18 reglas; en cada tick avanza estados (entrada con ASK/BID, SL/TP con BID/ASK, SL primero si coinciden).
+- Señales suspendidas si los datos no están `OK/DEGRADED`. Filtros duros: RR(TP2) < 1.2, spread > 0.25 ATR.
+- `GET /api/signals?symbol&scope=active|history|all`, `GET /api/signals/{id}` (con eventos).
+- Historial en `CORE_DB_PATH` (SQLite, por defecto `data/signals.db`; DEMO usa `data/signals_demo.db`). Migración a Supabase en Fase 9 (esquema en `db/migrations`).
+- Reglas y fórmulas: `docs/ESTRATEGIAS.md`. Pesos de puntuación **sin validar**.
 
 ## Tests (cualquier SO)
 
