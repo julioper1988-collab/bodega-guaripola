@@ -1,0 +1,7 @@
+# Solo Windows (paquete oficial MetaTrader5)
+MetaTrader5>=5.0.45
+numpy
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+pydantic-settings>=2.2
