@@ -192,3 +192,41 @@ def test_backtest_and_stats_endpoints_demo():
     assert tc.get(f"/api/backtest/{d['id']}", headers=H).json()["data"]["symbol"] == "BTCUSDm"
     assert tc.post("/api/backtest", json={**body, "tf": "M1"}, headers=H).status_code == 422
     assert tc.get("/api/stats", headers=H).json()["data"]["report"]["total"]["trades"] >= 0
+
+
+def test_prod_guardrails():
+    with pytest.raises(RuntimeError, match="DEMO"):
+        create_app(settings(env="prod", demo_mode=True, gateway_api_key="k" * 40))
+    with pytest.raises(RuntimeError, match="GATEWAY"):
+        create_app(settings(env="prod", gateway_api_key="short-key-but-24-chars-xx"))
+    with pytest.raises(RuntimeError, match="HOST"):
+        create_app(settings(env="prod", gateway_api_key="k" * 40, host="0.0.0.0"))
+    app = create_app(settings(env="prod", gateway_api_key="k" * 40), start_source=False)
+    assert TestClient(app).get("/api/config", headers=H).json()["env"] == "prod"
+
+
+def test_health_audit_and_bruteforce_lockout():
+    tc = TestClient(create_app(settings(demo_mode=True), start_source=False))
+    h = tc.get("/api/health").json()
+    assert h["demo"] is True and "dashboard_token" not in str(h) and h["engine_running"] is False
+    tc.put("/api/risk/settings", json={"risk_pct": 0.5}, headers=H)
+    a = tc.get("/api/audit", headers=H).json()["data"]
+    assert a[0]["method"] == "PUT" and a[0]["path"] == "/api/risk/settings"
+    for _ in range(10):
+        assert tc.get("/api/config", headers={"Authorization": "Bearer malo"}).status_code == 401
+    assert tc.get("/api/config", headers=H).status_code == 429     # IP bloqueada aunque el token sea válido
+
+
+def test_rotating_logs(tmp_path):
+    import logging
+    from services.logs import setup_logging
+    setup_logging("unit", str(tmp_path))
+    setup_logging("unit", str(tmp_path))            # idempotente
+    logging.getLogger("x").warning("hola-log")
+    root = logging.getLogger()
+    fh = [hd for hd in root.handlers if getattr(hd, "baseFilename", "").endswith("unit.log")]
+    assert len(fh) == 1
+    fh[0].flush()
+    assert "hola-log" in (tmp_path / "unit.log").read_text(encoding="utf-8")
+    root.removeHandler(fh[0])
+    fh[0].close()

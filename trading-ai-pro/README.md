@@ -18,7 +18,7 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 6 IA | Explicación en español (OpenAI) de datos ya calculados, 10 secciones. Validación anti-invención de cifras, caché por estado, intervalo mínimo y tope diario. Sin clave → resumen automático determinista. **Pendiente probar con clave real.** |
 | 7 Backtesting | Misma lógica de detección/plan/puntuación/estados que en vivo, sin lookahead (test de truncamiento y de paridad con el constructor en vivo), SL antes que TP intravela, spread por vela + piso, deslizamiento, comisión, salidas parciales, métricas (PF, expectativa, DD, rachas) por estrategia/dirección/hora/condición, segmentos 60/20/20, corridas guardadas. Estadísticas de señales en vivo (paper trading). **Pendiente correr con histórico real de MT5.** |
 | 8 Alertas y noticias | Alertas de señales (nueva, acercándose, confirmada, invalidada, entrada, TP, SL, expirada) y de sistema (MT5 desconectado, calidad de datos, spread alto, volatilidad extrema, límite de riesgo, noticia de alto impacto). Canales: dashboard con sonido, Telegram, Web Push (PWA). Deduplicación y límite por minuto. Calendario de noticias manual/JSON con clasificación dato/rumor/interpretación y aviso en ventana. WhatsApp: futuro. **Pendiente probar Telegram/push reales.** |
-| 9 Producción | Pendiente |
+| 9 Producción | Guía VPS Windows (`docs/PRODUCCION.md`): arranque automático con reinicio, tareas programadas, backups SQLite verificados, chequeo de salud con aviso Telegram, logs rotativos, auditoría, bloqueo por fuerza bruta, `CORE_ENV=prod` con validaciones, acceso por Tailscale HTTPS, lista de verificación previa. Supabase y Docker: opcionales/no verificados. **Producción solo tras completar la lista de verificación.** |
 
 ## Prueba rápida en Windows (scripts)
 
@@ -122,6 +122,10 @@ Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
 - **Sonido**: el navegador lo habilita tras el primer toque/clic en la página.
 - **Noticias**: tarjeta *Noticias* (carga manual) o archivo `data/news_calendar.json`: `[{"time_utc": 1767225600, "title": "...", "impact": "alto|medio|bajo", "kind": "dato|rumor|interpretacion", "assets": ["USD","BTC"], "source": "..."}]`. Los eventos de impacto alto agregan advertencia a las señales y a la IA dentro de la ventana (`CORE_NEWS_BEFORE_MIN`/`AFTER_MIN`). No se descargan noticias de terceros todavía (interfaz `NewsProvider` lista).
 - API: `GET/PUT /api/notify/config`, `POST /api/notify/test`, `GET /api/notifications?after=`, `POST /api/push/subscribe|unsubscribe`, `GET/POST /api/news`, `DELETE /api/news/{id}`.
+
+## Fase 9 — producción
+
+Ver **`docs/PRODUCCION.md`** (servidor, MT5, `.env` por entorno, `scripts\registrar_tareas.ps1`, acceso remoto seguro, backups, lista de verificación previa obligatoria). `GET /api/health` (sin auth, sin datos sensibles) para monitoreo; `GET /api/audit` para auditoría.
 
 ## Tests (cualquier SO)
 

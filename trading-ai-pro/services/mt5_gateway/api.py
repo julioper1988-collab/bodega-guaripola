@@ -147,5 +147,7 @@ def _is_24_7(symbol: str) -> bool:
 
 def __getattr__(name: str):  # `app` perezoso para uvicorn sin crear la app al importar en tests
     if name == "app":
+        from services.logs import setup_logging
+        setup_logging("gateway")
         return create_app()
     raise AttributeError(name)

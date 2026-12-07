@@ -27,6 +27,7 @@ class CoreSettings(BaseSettings):
     news_file: str = "data/news_calendar.json"
     news_before_min: int = 30
     news_after_min: int = 15
+    env: str = Field("dev", pattern="^(dev|test|prod)$")   # separación de entornos (Fase 9)
     host: str = "127.0.0.1"
     port: int = 8000
 

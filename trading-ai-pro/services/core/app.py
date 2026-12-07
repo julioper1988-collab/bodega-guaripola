@@ -27,6 +27,7 @@ from .risk_service import RiskService
 from . import backtest
 from .news import KINDS, JsonFileProvider, NewsService
 from .notifier import EVENTS, Notifier, SystemWatcher
+from .audit import AuditLog
 from .signals import Journal, SignalManager, SignalRepo
 from .store import WARMUP, CandleStore
 
@@ -42,6 +43,14 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     s = settings or CoreSettings()
     if len(s.dashboard_token) < 24:
         raise RuntimeError("CORE_DASHBOARD_TOKEN obligatorio (>= 24 caracteres)")
+    if s.env == "prod":  # Fase 9: producción nunca con datos ficticios ni secretos débiles
+        problems = [m for bad, m in ((s.demo_mode, "CORE_DEMO_MODE=true"),
+                                     (len(s.dashboard_token) < 32, "CORE_DASHBOARD_TOKEN < 32 caracteres"),
+                                     (len(s.gateway_api_key or "") < 32, "CORE_GATEWAY_API_KEY < 32 caracteres"),
+                                     (s.host not in ("127.0.0.1", "localhost", "::1"), "CORE_HOST expuesto: usar 127.0.0.1 + proxy HTTPS"))
+                    if bad]
+        if problems:
+            raise RuntimeError("Configuración no apta para CORE_ENV=prod: " + "; ".join(problems))
     if source is None:
         if s.demo_mode:
             source = DemoSource(s.symbol_list)
@@ -79,6 +88,7 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     ai_svc = AIService(s.openai_api_key, s.openai_model or "", repo.db, s.openai_base_url,
                        s.ai_min_interval_s, s.ai_max_calls_per_day)
     app.state.ai = ai_svc
+    audit = AuditLog(repo.db)
     # ---------- Fase 8: noticias y alertas ----------
     journal = risk_svc.j
     news_svc = NewsService(journal, [JsonFileProvider(s.news_file)], s.news_before_min, s.news_after_min)
@@ -105,15 +115,28 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         resp.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+            if request.method not in ("GET", "HEAD", "OPTIONS"):
+                audit.log(request.method, request.url.path, resp.status_code, request.client.host if request.client else "")
         return resp
 
     def _valid(token: str | None) -> bool:
         return bool(token) and secrets.compare_digest(token, s.dashboard_token)
 
-    def auth(authorization: str | None = Header(default=None)) -> None:
+    fails: dict[str, list[float]] = {}
+
+    def auth(request: Request, authorization: str | None = Header(default=None)) -> None:
+        ip = request.client.host if request.client else "?"
+        now = time.time()
+        recent = [t for t in fails.get(ip, []) if now - t < 900]
+        if len(recent) >= 10:  # fuerza bruta: 10 fallos en 15 min bloquean la IP 15 min
+            raise HTTPException(429, "Demasiados intentos fallidos; espere 15 minutos")
         token = authorization[7:] if authorization and authorization.startswith("Bearer ") else None
         if not _valid(token):
+            fails[ip] = recent + [now]
+            if len(fails[ip]) in (5, 10):
+                logging.getLogger("core.auth").warning("Accesos fallidos desde %s: %d", ip, len(fails[ip]))
             raise HTTPException(401, "No autorizado")
+        fails.pop(ip, None)
 
     def envelope(data) -> dict:
         return {"demo": source.demo, "gateway_reachable": source.reachable, "data": data,
@@ -121,7 +144,23 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
 
     @app.get("/api/config", dependencies=[Depends(auth)])
     def config():
-        return {"demo": source.demo, "symbols": s.symbol_list, "timeframes": list(TIMEFRAME_SECONDS)}
+        return {"demo": source.demo, "symbols": s.symbol_list, "timeframes": list(TIMEFRAME_SECONDS), "env": s.env}
+
+    @app.get("/api/health")
+    def health():
+        """Sin autenticación y sin datos sensibles: para monitoreo externo."""
+        st = source.latest or {}
+        ages = [(x.get("tick") or {}).get("age_seconds") for x in st.get("symbols", [])]
+        ages = [a for a in ages if a is not None]
+        ok = bool(source.reachable and st.get("terminal", {}).get("connected")) and engine._task is not None
+        return {"ok": ok, "env": s.env, "demo": source.demo, "gateway_reachable": source.reachable,
+                "terminal_connected": bool(st.get("terminal", {}).get("connected")),
+                "max_tick_age_s": max(ages) if ages else None, "engine_running": engine._task is not None,
+                "statuses": {x["symbol"]: x.get("status") for x in st.get("symbols", [])}}
+
+    @app.get("/api/audit", dependencies=[Depends(auth)])
+    def audit_list(limit: int = Query(200, ge=1, le=2000)):
+        return envelope(audit.list(limit))
 
     @app.get("/api/status", dependencies=[Depends(auth)])
     async def status():
@@ -436,5 +475,7 @@ class TradeCloseIn(BaseModel):
 
 def __getattr__(name: str):
     if name == "app":
+        from services.logs import setup_logging
+        setup_logging("core")
         return create_app()
     raise AttributeError(name)
