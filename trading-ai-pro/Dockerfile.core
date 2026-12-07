@@ -1,0 +1,13 @@
+# Core (motor + dashboard) en contenedor. El gateway MT5 NO puede ir en Docker: requiere Windows + terminal MT5.
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir numpy "fastapi>=0.110" "uvicorn[standard]>=0.29" "pydantic>=2.6" \
+    "pydantic-settings>=2.2" "httpx>=0.27" "cryptography>=42"
+COPY services ./services
+COPY web ./web
+RUN useradd -r -u 10001 app && mkdir -p data logs && chown -R app data logs
+USER app
+ENV LOG_DIR=/app/logs
+EXPOSE 8000
+# CORE_GATEWAY_URL debe apuntar al gateway (p.ej. por Tailscale). Montar /app/data como volumen.
+CMD ["uvicorn", "services.core.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

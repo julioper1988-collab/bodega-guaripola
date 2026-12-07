@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e14">
+  <title>Trading AI Pro</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+  <div id="demo-banner" class="banner banner-demo" hidden>
+    DEMO — datos ficticios generados localmente. No son cotizaciones reales.
+  </div>
+  <div id="conn-banner" class="banner banner-bad" hidden></div>
+
+  <header class="topbar">
+    <div class="brand">Trading AI Pro</div>
+    <select id="symbol" aria-label="Instrumento"></select>
+    <div id="tfs" class="tfs" role="group" aria-label="Temporalidad"></div>
+    <div class="quote">
+      <div><span class="lbl">BID</span> <span id="bid" class="num">—</span></div>
+      <div><span class="lbl">ASK</span> <span id="ask" class="num">—</span></div>
+      <div><span class="lbl">Spread</span> <span id="spread" class="num">—</span></div>
+    </div>
+    <span id="status-pill" class="pill pill-neutral" title="Estado de datos">—</span>
+    <button id="bt-open" class="btn-ghost">Backtest</button>
+    <button id="theme" class="btn-ghost" aria-label="Cambiar tema">Tema</button>
+  </header>
+
+  <main class="layout">
+    <section class="chart-wrap">
+      <div class="chart-head">
+        <span id="chart-title">—</span>
+        <span id="bar-state" class="muted"></span>
+      </div>
+      <div id="chart" class="chart"></div>
+    </section>
+
+    <section class="radar card" id="radar">
+      <div class="radar-head">
+        <h3>Radar de oportunidades</h3>
+        <span id="engine-status" class="muted"></span>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-scope="active">Activas</button>
+          <button type="button" class="tab" data-scope="history">Historial</button>
+        </div>
+      </div>
+      <div class="filters">
+        <select id="f-style" aria-label="Estilo"><option value="">Estilo: todos</option><option value="intraday">Intraday</option><option value="scalping">Scalping</option></select>
+        <select id="f-dir" aria-label="Dirección"><option value="">Dirección: todas</option><option>BUY</option><option>SELL</option></select>
+        <select id="f-tf" aria-label="Temporalidad"><option value="">TF: todas</option><option>M1</option><option>M5</option><option>M15</option><option>M30</option></select>
+        <select id="f-strat" aria-label="Estrategia"><option value="">Estrategia: todas</option></select>
+        <select id="f-state" aria-label="Estado"><option value="">Estado: todos</option><option value="confirmed">Confirmadas / en curso</option><option value="pending">Pendientes</option></select>
+        <label class="inline">Score ≥ <input id="f-score" type="number" min="0" max="100" value="0"></label>
+        <label class="inline">RR(TP2) ≥ <input id="f-rr" type="number" min="0" step="0.1" value="0"></label>
+      </div>
+      <p class="muted small">Puntuación = confluencia técnica (0–100), no probabilidad de éxito. Señales hipotéticas: no son operaciones ejecutadas.</p>
+      <div id="radar-list"></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Calidad de datos</h3>
+        <dl class="kv">
+          <dt>Terminal</dt><dd id="q-term">—</dd>
+          <dt>Edad último tick</dt><dd id="q-age">—</dd>
+          <dt>Offset servidor</dt><dd id="q-offset">—</dd>
+          <dt>Señales</dt><dd id="q-signals">—</dd>
+        </dl>
+        <ul id="q-issues" class="issues"></ul>
+      </div>
+      <div class="card">
+        <h3>Tendencia por temporalidad</h3>
+        <p id="mtf-summary" class="muted">Calculando…</p>
+        <table class="mtf">
+          <thead><tr><th>TF</th><th>Tendencia</th><th>ADX</th><th>RSI</th><th></th></tr></thead>
+          <tbody id="mtf-body"></tbody>
+        </table>
+        <p class="muted small">Solo velas cerradas. Toque una fila para ver condiciones.</p>
+      </div>
+      <div class="card" id="risk-card">
+        <h3>Riesgo</h3>
+        <dl class="kv" id="risk-status"></dl>
+        <ul id="risk-guard" class="issues"></ul>
+        <h4 class="sub">Calculadora de lotaje</h4>
+        <form id="calc-form" class="form-grid">
+          <label>Dirección<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+          <label>Entrada<input name="entry" type="number" step="any" required></label>
+          <label>Stop Loss<input name="stop_loss" type="number" step="any" required></label>
+          <label>TP1<input name="tp1" type="number" step="any"></label>
+          <label>TP2<input name="tp2" type="number" step="any"></label>
+          <label>TP3<input name="tp3" type="number" step="any"></label>
+          <button type="submit">Calcular</button>
+        </form>
+        <div id="calc-out"></div>
+        <details>
+          <summary class="sub">Ajustes y protecciones</summary>
+          <form id="risk-settings" class="form-grid"></form>
+        </details>
+        <details>
+          <summary class="sub">Operaciones reales (registro manual)</summary>
+          <p class="muted small">Registre aquí lo que ejecutó usted en MT5. Se usan para los límites diarios. Separadas de las señales hipotéticas.</p>
+          <form id="trade-form" class="form-grid">
+            <label>Dirección<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+            <label>Lote<input name="volume" type="number" step="any" min="0" required></label>
+            <label>Entrada<input name="entry_price" type="number" step="any" required></label>
+            <label>Stop Loss<input name="stop_loss" type="number" step="any" required></label>
+            <label>Take Profit<input name="take_profit" type="number" step="any"></label>
+            <input name="signal_id" type="hidden">
+            <button type="submit">Registrar</button>
+          </form>
+          <div id="trades-list"></div>
+        </details>
+      </div>
+      <div class="card" id="ai-card">
+        <div class="ai-head"><h3>Análisis IA</h3><button type="button" id="ai-refresh" class="btn-ghost">Actualizar</button></div>
+        <p id="ai-status" class="muted small"></p>
+        <div id="ai-body"></div>
+        <p class="muted small">Interpretación de los datos calculados. No es asesoramiento financiero ni probabilidad de éxito.</p>
+      </div>
+      <details class="card" id="news-card">
+        <summary><h3>Noticias</h3> <span id="news-badge" class="tag" hidden></span></summary>
+        <p class="muted small">Calendario cargado por usted (no se generan noticias). Ventana de aviso ±<span id="news-win"></span> min en eventos de impacto alto.</p>
+        <div id="news-list"></div>
+        <h4 class="sub">Agregar evento</h4>
+        <form id="news-form" class="form-grid">
+          <label>Fecha y hora (local)<input name="when" type="datetime-local" required></label>
+          <label>Impacto<select name="impact"><option value="alto">Alto</option><option value="medio">Medio</option><option value="bajo">Bajo</option></select></label>
+          <label>Tipo<select name="kind"><option value="dato">Dato confirmado</option><option value="rumor">Rumor</option><option value="interpretacion">Interpretación</option></select></label>
+          <label>Activos<input name="assets" value="*" placeholder="USD,BTC o *"></label>
+          <label class="chk-l" style="flex-direction:column;align-items:stretch">Título<input name="title" required maxlength="200"></label>
+          <label class="chk-l" style="flex-direction:column;align-items:stretch">Fuente<input name="source" maxlength="200" placeholder="p.ej. calendario oficial"></label>
+          <button type="submit">Agregar</button>
+        </form>
+      </details>
+      <details class="card" id="alerts-card">
+        <summary><h3>Alertas</h3></summary>
+        <div id="alerts-cfg"></div>
+        <div class="alert-actions">
+          <button type="button" id="push-btn">Activar push en este dispositivo</button>
+          <button type="button" id="test-alert" class="btn-ghost">Enviar prueba</button>
+        </div>
+        <p id="alerts-info" class="muted small"></p>
+      </details>
+      <details class="card">
+        <summary><h3>Indicadores</h3></summary>
+        <div id="ind-settings"></div>
+      </details>
+    </aside>
+  </main>
+
+  <dialog id="sig-dialog" class="sig-dialog">
+    <div class="sig-dialog-head"><h3 id="sd-title"></h3><button type="button" id="sd-close" class="btn-ghost">Cerrar</button></div>
+    <div id="sd-body"></div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <dialog id="bt-dialog" class="sig-dialog">
+    <div class="sig-dialog-head"><h3>Backtesting y estadísticas</h3><button type="button" id="bt-close" class="btn-ghost">Cerrar</button></div>
+    <div class="tabs bt-tabs" role="tablist">
+      <button type="button" class="tab active" data-bt="run">Backtest</button>
+      <button type="button" class="tab" data-bt="live">Señales en vivo</button>
+    </div>
+    <div id="bt-run">
+      <form id="bt-form" class="form-grid bt-grid">
+        <label>Estilo / TF<select name="stf"><option value="intraday|M15">Intraday M15</option><option value="intraday|M30">Intraday M30</option><option value="scalping|M5">Scalping M5</option><option value="scalping|M1">Scalping M1</option></select></label>
+        <label>Velas<input name="bars" type="number" min="500" max="50000" value="5000"></label>
+        <label>Spread mín. (puntos)<input name="spread_min_points" type="number" min="0" step="any" value="0"></label>
+        <label>Deslizamiento (puntos)<input name="slippage_points" type="number" min="0" step="any" value="0"></label>
+        <label>Comisión/lote (ida y vuelta)<input name="commission_per_lot" type="number" min="0" step="any" value="0"></label>
+        <label>Riesgo $/operación<input name="risk_usd" type="number" min="1" step="any" value="100"></label>
+        <label>Puntuación mín.<input name="min_score" type="number" min="0" max="100" value="0"></label>
+        <label>Estrategias (vacío = todas)<input name="strategies" placeholder="B1,S3,…"></label>
+        <button type="submit">Ejecutar backtest</button>
+      </form>
+      <p class="muted small">Misma lógica que en vivo, sin mirar el futuro, SL antes que TP dentro de la vela. Resultados hipotéticos: no garantizan resultados futuros.</p>
+      <div id="bt-out"></div>
+      <h4>Corridas anteriores</h4>
+      <div id="bt-runs"></div>
+    </div>
+    <div id="bt-live" hidden></div>
+  </dialog>
+
+  <dialog id="login">
+    <form method="dialog" id="login-form">
+      <h3>Acceso</h3>
+      <label>Token del dashboard <input id="token" type="password" autocomplete="current-password" required></label>
+      <p id="login-err" class="err" hidden>Token inválido</p>
+      <button type="submit">Entrar</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
