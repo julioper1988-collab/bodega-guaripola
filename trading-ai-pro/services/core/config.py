@@ -18,6 +18,15 @@ class CoreSettings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     ai_min_interval_s: int = 300
     ai_max_calls_per_day: int = 100
+    # Alertas (Fase 8). Secretos solo en .env.
+    telegram_bot_token: str | None = Field(default=None, validation_alias=AliasChoices("TELEGRAM_BOT_TOKEN", "CORE_TELEGRAM_BOT_TOKEN"))
+    telegram_chat_id: str | None = Field(default=None, validation_alias=AliasChoices("TELEGRAM_CHAT_ID", "CORE_TELEGRAM_CHAT_ID"))
+    vapid_subject: str = "mailto:admin@example.invalid"   # contacto para Web Push (poner uno real)
+    watcher_enabled: bool = True
+    # Noticias (preparación): archivo JSON opcional + calendario manual
+    news_file: str = "data/news_calendar.json"
+    news_before_min: int = 30
+    news_after_min: int = 15
     host: str = "127.0.0.1"
     port: int = 8000
 

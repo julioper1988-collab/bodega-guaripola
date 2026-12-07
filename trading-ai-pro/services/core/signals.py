@@ -6,6 +6,7 @@ Eventos en orden cronológico con el lado de precio usado (BID/ASK).
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -144,6 +145,7 @@ class SignalManager:
         self.active: dict[str, dict] = {s["id"]: s for s in repo.active()}
         self.version = 0
         self.lock = threading.RLock()
+        self.listeners: list = []   # fn(sig, state, detail): alertas (Fase 8)
 
     # ---------- utilidades ----------
     def _event(self, sig: dict, state: str, t: int, price: float | None, side: str | None, **detail) -> None:
@@ -158,6 +160,11 @@ class SignalManager:
             self.active.pop(sig["id"], None)
         self.repo.save(sig)
         self.version += 1
+        for fn in self.listeners:
+            try:
+                fn(sig, state, detail)
+            except Exception:  # una alerta fallida nunca debe romper la máquina de estados
+                logging.getLogger("core.signals").exception("listener")
 
     # ---------- alta / actualización desde el detector ----------
     def upsert(self, cand: dict, t: int) -> dict | None:

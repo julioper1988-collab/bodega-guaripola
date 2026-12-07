@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Trading AI Pro</title>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
   <div id="demo-banner" class="banner banner-demo" hidden>
@@ -118,6 +121,30 @@
         <div id="ai-body"></div>
         <p class="muted small">Interpretación de los datos calculados. No es asesoramiento financiero ni probabilidad de éxito.</p>
       </div>
+      <details class="card" id="news-card">
+        <summary><h3>Noticias</h3> <span id="news-badge" class="tag" hidden></span></summary>
+        <p class="muted small">Calendario cargado por usted (no se generan noticias). Ventana de aviso ±<span id="news-win"></span> min en eventos de impacto alto.</p>
+        <div id="news-list"></div>
+        <h4 class="sub">Agregar evento</h4>
+        <form id="news-form" class="form-grid">
+          <label>Fecha y hora (local)<input name="when" type="datetime-local" required></label>
+          <label>Impacto<select name="impact"><option value="alto">Alto</option><option value="medio">Medio</option><option value="bajo">Bajo</option></select></label>
+          <label>Tipo<select name="kind"><option value="dato">Dato confirmado</option><option value="rumor">Rumor</option><option value="interpretacion">Interpretación</option></select></label>
+          <label>Activos<input name="assets" value="*" placeholder="USD,BTC o *"></label>
+          <label class="chk-l" style="flex-direction:column;align-items:stretch">Título<input name="title" required maxlength="200"></label>
+          <label class="chk-l" style="flex-direction:column;align-items:stretch">Fuente<input name="source" maxlength="200" placeholder="p.ej. calendario oficial"></label>
+          <button type="submit">Agregar</button>
+        </form>
+      </details>
+      <details class="card" id="alerts-card">
+        <summary><h3>Alertas</h3></summary>
+        <div id="alerts-cfg"></div>
+        <div class="alert-actions">
+          <button type="button" id="push-btn">Activar push en este dispositivo</button>
+          <button type="button" id="test-alert" class="btn-ghost">Enviar prueba</button>
+        </div>
+        <p id="alerts-info" class="muted small"></p>
+      </details>
       <details class="card">
         <summary><h3>Indicadores</h3></summary>
         <div id="ind-settings"></div>
@@ -130,6 +157,7 @@
     <div id="sd-body"></div>
   </dialog>
 
+  <div id="toasts" class="toasts" aria-live="polite"></div>
   <dialog id="bt-dialog" class="sig-dialog">
     <div class="sig-dialog-head"><h3>Backtesting y estadísticas</h3><button type="button" id="bt-close" class="btn-ghost">Cerrar</button></div>
     <div class="tabs bt-tabs" role="tablist">

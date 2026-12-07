@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from .ai import AIService, build_input, state_hash
 from .engine import Engine
 from .risk_service import RiskService
 from . import backtest
+from .news import KINDS, JsonFileProvider, NewsService
+from .notifier import EVENTS, Notifier, SystemWatcher
 from .signals import Journal, SignalManager, SignalRepo
 from .store import WARMUP, CandleStore
 
@@ -52,8 +55,14 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         if start_source:
             await source.start()
             await engine.start()
+            await notifier.start()
+            if watcher:
+                await watcher.start()
         yield
         if start_source:
+            if watcher:
+                await watcher.stop()
+            await notifier.stop()
             await engine.stop()
             await source.stop()
 
@@ -70,6 +79,23 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     ai_svc = AIService(s.openai_api_key, s.openai_model or "", repo.db, s.openai_base_url,
                        s.ai_min_interval_s, s.ai_max_calls_per_day)
     app.state.ai = ai_svc
+    # ---------- Fase 8: noticias y alertas ----------
+    journal = risk_svc.j
+    news_svc = NewsService(journal, [JsonFileProvider(s.news_file)], s.news_before_min, s.news_after_min)
+    engine.news = news_svc
+    vapid = None
+    try:
+        from . import webpush
+        v = journal.get_setting("vapid")
+        vapid = webpush.Vapid.from_raw(v["private"]) if v else webpush.Vapid.generate()
+        if not v:
+            journal.set_setting("vapid", {"private": vapid.raw_private()})
+    except ImportError:
+        logging.getLogger("core").warning("cryptography no instalado: Web Push desactivado")
+    notifier = Notifier(journal, s.telegram_bot_token, s.telegram_chat_id, vapid, s.vapid_subject)
+    manager.listeners.append(notifier.on_signal)
+    watcher = SystemWatcher(notifier, source, store, risk_svc, news_svc, s.symbol_list) if s.watcher_enabled else None
+    app.state.notifier, app.state.news = notifier, news_svc
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -91,7 +117,7 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
 
     def envelope(data) -> dict:
         return {"demo": source.demo, "gateway_reachable": source.reachable, "data": data,
-                "signals_version": manager.version, "engine": engine.status}
+                "signals_version": manager.version, "engine": engine.status, "notif_seq": notifier.seq}
 
     @app.get("/api/config", dependencies=[Depends(auth)])
     def config():
@@ -187,7 +213,7 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         an = {"timeframes": per_tf, "summary": mtf.summarize(per_tf)}
         sigs = [x for x in manager.active.values() if x["symbol"] == symbol]
         guard = (await risk_svc.status())["guard"]
-        inp = build_input(symbol, snap, an, sigs, guard, source.demo)
+        inp = build_input(symbol, snap, an, sigs, guard, source.demo, news_svc.upcoming(symbol, hours=24, past_hours=2))
         atr = (per_tf.get("M15") or {}).get("atr")
         h = state_hash(inp, 0.5 * atr if atr else None)
         return envelope(await ai_svc.analyze(symbol, inp, h, force=force))
@@ -284,6 +310,59 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     def stats(symbol: str | None = None, risk_usd: float = Query(100.0, gt=0)):
         return envelope(backtest.live_report(repo.list(symbol, False, 5000), risk_usd))
 
+    # ---------- Fase 8: alertas ----------
+    @app.get("/api/notify/config", dependencies=[Depends(auth)])
+    def notify_config():
+        return envelope({"config": notifier.config(), "events": EVENTS, "telegram_configured": notifier.telegram_ok,
+                         "push_available": vapid is not None, "push_public_key": vapid.public_b64u() if vapid else None,
+                         "push_subscriptions": len(notifier.subs()), "errors": list(notifier.last_errors)})
+
+    @app.put("/api/notify/config", dependencies=[Depends(auth)])
+    def notify_save(body: dict = Body(...)):
+        return envelope(notifier.save_config(body))
+
+    @app.post("/api/notify/test", dependencies=[Depends(auth)])
+    def notify_test():
+        it = notifier.emit("prueba", ("[DEMO] " if source.demo else "") + "Alerta de prueba",
+                           "Si ve este mensaje, el canal funciona.", key=f"test|{time.time()}", force=True)
+        return envelope(it)
+
+    @app.get("/api/notifications", dependencies=[Depends(auth)])
+    def notifications(after: int = 0):
+        return envelope(notifier.since(after))
+
+    @app.post("/api/push/subscribe", dependencies=[Depends(auth)])
+    def push_subscribe(body: PushSubIn):
+        if vapid is None:
+            raise HTTPException(503, "Web Push no disponible (falta cryptography)")
+        if not body.endpoint.startswith("https://"):
+            raise HTTPException(422, "endpoint debe ser https")
+        return envelope({"subscriptions": notifier.add_sub(body.model_dump())})
+
+    @app.post("/api/push/unsubscribe", dependencies=[Depends(auth)])
+    def push_unsubscribe(body: dict = Body(...)):
+        notifier.remove_sub(str(body.get("endpoint", "")))
+        return envelope({"subscriptions": len(notifier.subs())})
+
+    # ---------- noticias ----------
+    @app.get("/api/news", dependencies=[Depends(auth)])
+    def news(symbol: str | None = None, hours: float = Query(48, gt=0, le=24 * 30)):
+        return envelope({"items": news_svc.upcoming(symbol, hours), "active": news_svc.warnings(symbol) if symbol else [],
+                         "kinds": KINDS, "window_min": [s.news_before_min, s.news_after_min]})
+
+    @app.post("/api/news", dependencies=[Depends(auth)])
+    def news_add(body: dict = Body(...)):
+        try:
+            return envelope(news_svc.add(body))
+        except (KeyError, ValueError, TypeError) as e:
+            raise HTTPException(422, f"Noticia inválida: {e}") from e
+
+    @app.delete("/api/news/{nid}", dependencies=[Depends(auth)])
+    def news_delete(nid: str):
+        if not news_svc.delete(nid):
+            raise HTTPException(404, "No encontrada")
+        return envelope({"ok": True})
+
     @app.websocket("/api/ws")
     async def ws(websocket: WebSocket, token: str | None = Query(default=None)):
         if not _valid(token):
@@ -339,6 +418,16 @@ class BacktestIn(BaseModel):
     min_score: float = Field(0.0, ge=0, le=100)
     strategies: list[str] | None = None
     warmup: int = Field(500, ge=250, le=5000)
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
 
 
 class TradeCloseIn(BaseModel):

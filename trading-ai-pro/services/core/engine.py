@@ -34,6 +34,7 @@ class Engine:
                  mp: mtf.Params | None = None, sp: stg.StratParams | None = None, risk_service=None):
         self.src, self.store, self.mgr, self.symbols = source, store, manager, symbols
         self.risk = risk_service
+        self.news = None   # NewsService opcional (Fase 8)
         self.mp = mp or mtf.Params()
         self.sp = sp or stg.StratParams()
         self._cache: dict[tuple, dict] = {}
@@ -196,6 +197,8 @@ class Engine:
             warnings += [f"Protección activa: {b}" for b in rctx["guard"]["blocks"]]
         if rctx:
             warnings += rctx["guard"]["warnings"]
+        if self.news is not None:
+            warnings += self.news.warnings(x.symbol)
         secs = tf_seconds(x.tf)
         exp_bars = self.sp.expiry_bars
         return {

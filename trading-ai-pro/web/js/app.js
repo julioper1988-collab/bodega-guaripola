@@ -263,6 +263,7 @@
   function onStatus(env) {
     state.lastMsgAt = Date.now();
     if (env.signals_version !== state.sigVersion) { state.sigVersion = env.signals_version; scheduleSignals(); }
+    if (env.notif_seq != null && env.notif_seq !== state.notifSeq) pullNotifications(env.notif_seq);
     const es = env.engine?.[state.symbol];
     $("engine-status").textContent = es ? `Motor: ${es.active ? "activo" : "suspendido"} · ${es.reason}` : "Motor: iniciando…";
     $("engine-status").className = es?.active ? "up" : "down";
@@ -370,6 +371,9 @@
     clearInterval(state.riskTimer);
     state.riskTimer = setInterval(loadRisk, 30000);
     loadAI();
+    loadAlerts(); loadNews();
+    clearInterval(state.newsTimer);
+    state.newsTimer = setInterval(loadNews, 60000);
     clearInterval(state.aiTimer);
     state.aiTimer = setInterval(loadAI, 60000);
     clearInterval(state.anaTimer);
@@ -672,6 +676,103 @@
     const g2 = document.createElement("div"); g2.className = "param-grid"; g2.append(...params);
     box.replaceChildren(g1, g2, reset);
   }
+  // ---------- Alertas (Fase 8) ----------
+  let audioCtx = null;
+  document.addEventListener("pointerdown", () => { if (!audioCtx && window.AudioContext) audioCtx = new AudioContext(); }, { once: true });
+  function beep(kind) {
+    if (!audioCtx) return;
+    const freqs = { sl: [440, 330], invalidada: [440, 330], tp: [660, 880], confirmada: [660, 880], datos: [300, 300] }[kind] || [740];
+    let t = audioCtx.currentTime;
+    for (const f of freqs) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.2); t += 0.22;
+    }
+  }
+  function toast(it) {
+    const d = el("div", "toast " + it.kind); d.append(el("b", "", it.title), document.createTextNode(it.body));
+    d.onclick = () => { d.remove(); if (it.data?.signal_id) openSignal(it.data.signal_id); };
+    $("toasts").prepend(d); setTimeout(() => d.remove(), 12000);
+    while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
+  }
+  async function pullNotifications(seq) {
+    const first = state.notifSeq == null || seq < state.notifSeq;  // primer mensaje o servidor reiniciado
+    const after = first ? seq : state.notifSeq;
+    state.notifSeq = seq;
+    if (first) return;
+    let items; try { items = (await api(`/api/notifications?after=${after}`)).data; } catch { return; }
+    items.forEach((it) => { toast(it); if (it.sound) beep(it.kind); });
+  }
+  async function loadAlerts() {
+    let d; try { d = (await api("/api/notify/config")).data; } catch { return; }
+    state.notifyCfg = d;
+    const c = d.config, box = $("alerts-cfg");
+    const ev = el("div", "chk-grid");
+    for (const [k, lbl] of Object.entries(d.events)) {
+      if (k === "prueba") continue;
+      const l = el("label", "chk"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!c.events[k];
+      i.onchange = () => saveAlerts({ events: { [k]: i.checked } }); l.append(i, document.createTextNode(" " + lbl)); ev.append(l);
+    }
+    const ch = el("div", "chk-grid");
+    const CH = { dashboard: "Dashboard", sound: "Sonido", telegram: `Telegram${d.telegram_configured ? "" : " (sin configurar)"}`, push: `Push (${d.push_subscriptions} disp.)` };
+    for (const [k, lbl] of Object.entries(CH)) {
+      const l = el("label", "chk"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!c.channels[k];
+      i.onchange = () => saveAlerts({ channels: { [k]: i.checked } }); l.append(i, document.createTextNode(" " + lbl)); ch.append(l);
+    }
+    const ms = el("label", "param", "Puntuación mínima (nueva/acercándose/confirmada)");
+    const mi = document.createElement("input"); mi.type = "number"; mi.min = 0; mi.max = 100; mi.value = c.min_score;
+    mi.onchange = () => saveAlerts({ min_score: +mi.value }); ms.append(mi);
+    box.replaceChildren(el("h4", "sub", "Eventos"), ev, el("h4", "sub", "Canales"), ch, ms);
+    const errs = (d.errors || []).slice(-2).map((e) => `${e.channel}: ${e.error}`).join(" · ");
+    $("alerts-info").textContent = (d.telegram_configured ? "" : "Telegram: defina TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID en .env. ") +
+      (window.isSecureContext ? "" : "Push requiere HTTPS (o localhost). En iPhone: abrir por HTTPS, 'Agregar a inicio' y activar desde la app. ") +
+      (errs ? "Últimos errores: " + errs : "");
+    $("push-btn").disabled = !d.push_available || !("serviceWorker" in navigator) || !window.isSecureContext || !("PushManager" in window);
+  }
+  async function saveAlerts(body) { try { await apiSend("PUT", "/api/notify/config", body); } catch (e) { alert(e.message); } loadAlerts(); }
+  $("test-alert").onclick = async () => { try { await apiSend("POST", "/api/notify/test", {}); } catch (e) { alert(e.message); } };
+  const urlB64 = (s) => Uint8Array.from(atob((s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  $("push-btn").onclick = async () => {
+    try {
+      if ((await Notification.requestPermission()) !== "granted") throw new Error("Permiso de notificaciones denegado");
+      const reg = await navigator.serviceWorker.register("sw.js");
+      await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(state.notifyCfg.push_public_key) });
+      await apiSend("POST", "/api/push/subscribe", sub.toJSON());
+      loadAlerts();
+    } catch (e) { $("alerts-info").textContent = "Push: " + e.message; }
+  };
+
+  // ---------- Noticias (preparación) ----------
+  async function loadNews() {
+    let d; try { d = (await api(`/api/news?symbol=${encodeURIComponent(state.symbol)}&hours=168`)).data; } catch { return; }
+    $("news-win").textContent = d.window_min.join("/");
+    const now = Date.now() / 1000, [bef, aft] = d.window_min;
+    const rows = d.items.map((x) => {
+      const act = x.impact === "alto" && !x.error && now >= x.time_utc - bef * 60 && now <= x.time_utc + aft * 60;
+      const r = el("div", "news-item" + (act ? " active" : ""));
+      const txt = el("span", "", `${new Date(x.time_utc * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · ${x.title}`);
+      txt.append(el("span", "tag" + (x.impact === "alto" ? " bad" : x.impact === "medio" ? " warn" : ""), x.impact), el("span", "tag", x.kind_label));
+      txt.title = `Fuente: ${x.source}`; r.append(txt);
+      if (!x.error && x.source !== undefined && !x.id.startsWith("err-")) {
+        const b = el("button", "btn-ghost", "×"); b.title = "Eliminar";
+        b.onclick = async () => { try { await apiSend("DELETE", `/api/news/${x.id}`); } catch (e) { alert(e.message); } loadNews(); };
+        r.append(b);
+      }
+      return r;
+    });
+    $("news-list").replaceChildren(...(rows.length ? rows : [el("p", "empty", "Sin eventos cargados para los próximos 7 días.")]));
+    $("news-badge").hidden = !d.active.length; $("news-badge").className = "tag warn"; $("news-badge").textContent = d.active.length ? "AVISO" : "";
+  }
+  $("news-form").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const fd = Object.fromEntries(new FormData(ev.target));
+    const body = { time_utc: Math.floor(new Date(fd.when).getTime() / 1000), title: fd.title, impact: fd.impact, kind: fd.kind,
+      assets: fd.assets.split(",").map((x) => x.trim()).filter(Boolean), source: fd.source || "manual" };
+    try { await apiSend("POST", "/api/news", body); ev.target.reset(); ev.target.elements.assets.value = "*"; } catch (e) { alert(e.message); }
+    loadNews();
+  };
+
   // ---------- Backtesting (Fase 7) ----------
   const pct = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
   const nr = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));

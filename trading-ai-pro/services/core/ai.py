@@ -38,7 +38,8 @@ SYSTEM_PROMPT = (
     "técnica, NO probabilidad de éxito. 4) No des órdenes de comprar o vender: describe escenarios y "
     "condiciones. 5) Las señales son hipotéticas. 6) Si los datos no son confiables o hay protecciones de "
     "riesgo activas, recomiéndalo explícitamente como motivo para esperar. 7) Copia los precios tal como "
-    "aparecen en el JSON. Responde SOLO un objeto JSON con estas claves (texto breve, máx. 3 frases cada una): "
+    "aparecen en el JSON. 8) Menciona noticias solo si están en 'noticias', indicando si es dato confirmado, "
+    "rumor o interpretación. Responde SOLO un objeto JSON con estas claves (texto breve, máx. 3 frases cada una): "
     + ", ".join(SECTIONS)
 )
 
@@ -47,7 +48,7 @@ SYSTEM_PROMPT = (
 # Entrada estructurada
 # ---------------------------------------------------------------------------
 def build_input(symbol: str, snap: dict | None, analysis: dict, signals: list[dict], guard: dict | None,
-                demo: bool) -> dict:
+                demo: bool, news: list[dict] | None = None) -> dict:
     tick = (snap or {}).get("tick") or {}
     tfs = {}
     for tf, r in analysis.get("timeframes", {}).items():
@@ -74,6 +75,9 @@ def build_input(symbol: str, snap: dict | None, analysis: dict, signals: list[di
         "temporalidades": tfs, "senales": sigs,
         "proteccion_riesgo": {"permitido": guard.get("allowed"), "bloqueos": guard.get("blocks"),
                               "avisos": guard.get("warnings")} if guard else None,
+        # Solo noticias cargadas por el usuario/proveedor, con su clasificación. La IA no debe agregar otras.
+        "noticias": [{"titulo": n["title"], "hora_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(n["time_utc"])), "impacto": n["impact"], "tipo": n["kind_label"],
+                      "fuente": n["source"]} for n in (news or [])][:8],
     }
 
 
