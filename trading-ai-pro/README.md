@@ -17,6 +17,16 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 5 Riesgo | Lotaje por capital/%/SL/tick value/step/mínimo/máximo/comisión, margen (MT5 `order_calc_margin`), ganancia por TP y reparto, protecciones (pérdida diaria, riesgo acumulado, operaciones/día, pérdidas consecutivas + descanso, spread, volatilidad). Descarta oportunidades con lotaje mínimo incompatible. Diario de operaciones reales manual. **Pendiente validar contra MT5 real.** |
 | 6–9 | Pendiente |
 
+## Prueba rápida en Windows (scripts)
+
+1. Instalar Python 3.12 desde python.org (marcar **Add python.exe to PATH**).
+2. Descargar el código (rama `claude/youthful-gates-2x1c53`) y abrir la carpeta `trading-ai-pro`.
+3. `scripts\instalar.bat` → crea `.venv`, instala dependencias y genera `.env` con claves. **Anotar el token del dashboard.**
+4. Sin MT5: `scripts\demo.bat` → abre http://127.0.0.1:8000 con datos FICTICIOS.
+5. Con MT5 (abierto, logueado en Exness, `BTCUSDm` en Observación de mercado):
+   - `scripts\verificar.bat` → reporte de Fase 1 en `reports\`.
+   - `scripts\iniciar.bat` → gateway + dashboard con datos reales.
+
 ## Fase 1 — puesta en marcha (Windows, terminal MT5 abierto y logueado en Exness)
 
 ```powershell
