@@ -104,7 +104,7 @@ def create_app(settings: Settings | None = None, client: MT5Client | None = None
         return {"symbol": symbol, "direction": direction, "volume": volume, "price": price, "margin": m}
 
     @app.get("/symbols/{symbol}/candles", dependencies=[Depends(auth)])
-    def get_candles(symbol: str, tf: str = Query("M5"), count: int = Query(500, ge=1, le=10_000)):
+    def get_candles(symbol: str, tf: str = Query("M5"), count: int = Query(500, ge=1, le=100_000)):
         _known(symbol)
         if tf not in TIMEFRAME_SECONDS:
             raise HTTPException(422, f"tf inválido. Opciones: {list(TIMEFRAME_SECONDS)}")

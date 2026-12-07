@@ -465,7 +465,7 @@
      ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
      ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
      ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
-     ["Lote sugerido", x.risk ? `${x.risk.lot} (pérdida en SL ${money(x.risk.loss_at_sl)} = ${x.risk.risk_pct_real}%)` : "no verificado"],
+     ["Lote sugerido", x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
     ].forEach(([k, v]) => { const tr = el("tr"); tr.append(el("th", null, k), el("td", null, v)); lvl.append(tr); });
     const brk = el("table");
     const hr = el("tr"); ["Componente", "Peso", "Aporte", "Detalle"].forEach((h) => hr.append(el("th", null, h))); brk.append(hr);
@@ -600,7 +600,7 @@
     const f = $("trade-form");
     f.elements.direction.value = x.direction; f.elements.entry_price.value = +x.entry.toFixed(5);
     f.elements.stop_loss.value = +x.stop_loss.toFixed(5); f.elements.take_profit.value = +x.tp1.toFixed(5);
-    f.elements.volume.value = x.risk?.lot || ""; f.elements.signal_id.value = x.id;
+    f.elements.volume.value = x.risk_calc?.lot || ""; f.elements.signal_id.value = x.id;
     f.closest("details").open = true;
     $("risk-card").scrollIntoView({ behavior: "smooth" });
   }
@@ -672,6 +672,87 @@
     const g2 = document.createElement("div"); g2.className = "param-grid"; g2.append(...params);
     box.replaceChildren(g1, g2, reset);
   }
+  // ---------- Backtesting (Fase 7) ----------
+  const pct = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+  const nr = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
+  const COLS = [["Ops", "trades", (v) => v], ["Acierto", "win_rate", pct], ["PF", "profit_factor", nr],
+    ["Esp. R", "expectancy_r", (v) => nr(v, 3)], ["Neto R", "net_r", nr], ["Neto $", "net_usd", nr],
+    ["DD máx R", "max_dd_r", nr], ["Pérd. seg.", "max_consec_losses", (v) => v ?? "—"]];
+  function mTable(rows, first) {
+    const t = el("table", "bt-table"), hr = el("tr");
+    hr.append(el("th", "", first), ...COLS.map(([h]) => el("th", "num", h))); t.append(hr);
+    for (const [name, m] of rows) {
+      const tr = el("tr"); tr.append(el("td", "", name), ...COLS.map(([, k, f]) => el("td", "num", m && m.trades ? f(m[k]) : (k === "trades" ? 0 : "—"))));
+      t.append(tr);
+    }
+    return t;
+  }
+  function kpis(m) {
+    const box = el("div", "bt-kpis");
+    COLS.forEach(([h, k, f]) => { const d = el("div", "", h); d.prepend(el("b", "", m && m.trades ? f(m[k]) : "—")); box.append(d); });
+    return box;
+  }
+  const SEG = { desarrollo: "Desarrollo (60%)", validacion: "Validación (20%)", fuera_de_muestra: "Fuera de muestra (20%)" };
+  function renderReport(box, d, live) {
+    const out = [];
+    if (d.demo) out.push(el("p", "tag warn", "DEMO: datos ficticios, resultados sin valor."));
+    if (!live) {
+      const p = d.period, f = d.funnel;
+      out.push(el("p", "muted small", `${d.symbol} ${d.params.style} ${d.params.tf} · ${new Date(p.from * 1000).toLocaleDateString()} → ${new Date(p.to * 1000).toLocaleDateString()} · ${p.bars} velas · ${d.elapsed_s}s`));
+      out.push(el("p", "muted small", `Detectadas ${f.detectadas} · descartadas por filtros ${f.descartadas_filtro} · con entrada ${f.con_entrada} · ` +
+        Object.entries(f.estados_finales).map(([k, v]) => `${k} ${v}`).join(" · ")));
+    }
+    out.push(kpis(d.report.total));
+    if (!live) { out.push(el("h4", "", "Por segmento cronológico")); out.push(mTable(Object.entries(d.segments).map(([k, v]) => [SEG[k] || k, v]), "Segmento")); }
+    const groups = [["by_strategy", "Por estrategia", (k) => `${k} ${STRAT_NAMES[k] || ""}`], ["by_direction", "Por dirección"],
+      ["by_condition", "Por condición de mercado (contexto)"], ["by_hour", "Por hora (UTC)"], ["by_tf", "Por temporalidad"]];
+    for (const [k, title, lab] of groups) {
+      const g = d.report[k] || {}; if (!Object.keys(g).length) continue;
+      const det = el("details"); det.append(el("summary", "sub", title), mTable(Object.entries(g).map(([n, m]) => [lab ? lab(n) : n, m]), "")); out.push(det);
+    }
+    (d.notes || []).forEach((n) => out.push(el("p", "muted small", n)));
+    box.replaceChildren(...out);
+  }
+  const STRAT_NAMES = {};
+  async function loadRuns() {
+    let runs; try { runs = (await api("/api/backtest")).data; } catch { return; }
+    if (!runs.length) return $("bt-runs").replaceChildren(el("p", "empty", "Sin corridas."));
+    const t = el("table", "bt-table"), hr = el("tr");
+    hr.append(...["Fecha", "Config.", "Ops", "PF", "Esp. R", "Esp. R fuera de muestra"].map((h) => el("th", "", h))); t.append(hr);
+    for (const r of runs) {
+      const tr = el("tr", "bt-run");
+      tr.append(el("td", "", new Date(r.created_at).toLocaleString()), el("td", "", `${r.symbol} ${r.params.style} ${r.params.tf}${r.demo ? " DEMO" : ""}`),
+        el("td", "num", r.total.trades || 0), el("td", "num", nr(r.total.profit_factor)), el("td", "num", nr(r.total.expectancy_r, 3)),
+        el("td", "num", nr(r.segments.fuera_de_muestra.expectancy_r, 3)));
+      tr.onclick = async () => renderReport($("bt-out"), (await api(`/api/backtest/${r.id}`)).data);
+      t.append(tr);
+    }
+    $("bt-runs").replaceChildren(t);
+  }
+  async function loadLive() {
+    try { renderReport($("bt-live"), (await api(`/api/stats?symbol=${encodeURIComponent(state.symbol)}`)).data, true); }
+    catch (e) { $("bt-live").textContent = "Error: " + e.message; }
+  }
+  $("bt-open").onclick = () => { state.signals.forEach((x) => (STRAT_NAMES[x.strategy_code] = x.strategy_name)); $("bt-dialog").showModal(); loadRuns(); };
+  $("bt-close").onclick = () => $("bt-dialog").close();
+  document.querySelectorAll("[data-bt]").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll("[data-bt]").forEach((x) => x.classList.toggle("active", x === b));
+    $("bt-run").hidden = b.dataset.bt !== "run"; $("bt-live").hidden = b.dataset.bt !== "live";
+    if (b.dataset.bt === "live") loadLive();
+  }));
+  $("bt-form").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = ev.target, fd = Object.fromEntries(new FormData(f));
+    const [style, tf] = fd.stf.split("|");
+    const body = { symbol: state.symbol, style, tf, bars: +fd.bars, spread_min_points: +fd.spread_min_points, slippage_points: +fd.slippage_points,
+      commission_per_lot: +fd.commission_per_lot, risk_usd: +fd.risk_usd, min_score: +fd.min_score,
+      strategies: fd.strategies.trim() ? fd.strategies.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean) : null };
+    const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "Ejecutando… (puede tardar)";
+    try { renderReport($("bt-out"), (await apiSend("POST", "/api/backtest", body)).data); loadRuns(); }
+    catch (e) { $("bt-out").replaceChildren(el("p", "err", e.message)); }
+    finally { btn.disabled = false; btn.textContent = "Ejecutar backtest"; }
+  };
+
   // ---------- Análisis IA (Fase 6) ----------
   const AI_STATUS = {
     ok: ["IA verificada", "ok"], desactivada: ["IA desactivada — resumen automático", ""],

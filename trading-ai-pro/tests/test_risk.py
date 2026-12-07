@@ -150,4 +150,4 @@ def test_engine_attaches_risk():
     a = app()
     asyncio.run(a.state.engine.step())
     sigs = list(a.state.manager.active.values())
-    assert sigs and all(sg["risk"] and sg["risk"]["lot"] >= 0.01 for sg in sigs)
+    assert sigs and all(sg["risk_calc"] and sg["risk_calc"]["lot"] >= 0.01 for sg in sigs)

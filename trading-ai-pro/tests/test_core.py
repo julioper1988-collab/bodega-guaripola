@@ -179,3 +179,16 @@ def test_engine_suspended_when_data_not_allowed():
     st = app.state.engine.status["BTCUSDm"]
     assert st["active"] is False and "STALE" in st["reason"]
     assert app.state.manager.active == {}
+
+
+def test_backtest_and_stats_endpoints_demo():
+    tc = TestClient(create_app(settings(demo_mode=True), start_source=False))
+    body = {"symbol": "BTCUSDm", "style": "intraday", "tf": "M15", "bars": 800, "warmup": 300}
+    r = tc.post("/api/backtest", json=body, headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()["data"]
+    assert d["demo"] and any("DEMO" in n for n in d["notes"])
+    assert tc.get("/api/backtest", headers=H).json()["data"][0]["id"] == d["id"]
+    assert tc.get(f"/api/backtest/{d['id']}", headers=H).json()["data"]["symbol"] == "BTCUSDm"
+    assert tc.post("/api/backtest", json={**body, "tf": "M1"}, headers=H).status_code == 422
+    assert tc.get("/api/stats", headers=H).json()["data"]["report"]["total"]["trades"] >= 0

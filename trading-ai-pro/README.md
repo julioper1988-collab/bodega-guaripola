@@ -16,7 +16,8 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 4 Estrategias | 18 reglas (B1–B9, S1–S9), SL/TP1-3 con RR, puntuación 0–100 desglosada, máquina de estados por tick (BID/ASK), historial SQLite, radar con filtros y detalle. Probado con series sintéticas y DEMO. **Pendiente con datos reales y backtesting (Fase 7) antes de confiar en pesos/reglas.** |
 | 5 Riesgo | Lotaje por capital/%/SL/tick value/step/mínimo/máximo/comisión, margen (MT5 `order_calc_margin`), ganancia por TP y reparto, protecciones (pérdida diaria, riesgo acumulado, operaciones/día, pérdidas consecutivas + descanso, spread, volatilidad). Descarta oportunidades con lotaje mínimo incompatible. Diario de operaciones reales manual. **Pendiente validar contra MT5 real.** |
 | 6 IA | Explicación en español (OpenAI) de datos ya calculados, 10 secciones. Validación anti-invención de cifras, caché por estado, intervalo mínimo y tope diario. Sin clave → resumen automático determinista. **Pendiente probar con clave real.** |
-| 7–9 | Pendiente |
+| 7 Backtesting | Misma lógica de detección/plan/puntuación/estados que en vivo, sin lookahead (test de truncamiento y de paridad con el constructor en vivo), SL antes que TP intravela, spread por vela + piso, deslizamiento, comisión, salidas parciales, métricas (PF, expectativa, DD, rachas) por estrategia/dirección/hora/condición, segmentos 60/20/20, corridas guardadas. Estadísticas de señales en vivo (paper trading). **Pendiente correr con histórico real de MT5.** |
+| 8–9 | Pendiente |
 
 ## Prueba rápida en Windows (scripts)
 
@@ -102,6 +103,15 @@ Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
 - `GET /api/ai?symbol=…&force=true`. Solo se consulta a la IA si cambió el estado (tendencias, señales, protecciones, precio en pasos de 0,5 ATR M15).
 - La IA recibe solo JSON calculado por el motor. Toda cifra ≥ 10 de la respuesta debe existir en esos datos (±0,1 %); si no, se descarta y se muestra el resumen automático.
 - Respuestas guardadas en `ai_analyses` (SQLite) con tokens usados.
+
+## Fase 7 — backtesting
+
+- Dashboard → botón **Backtest**, o `POST /api/backtest` (`symbol, style, tf, bars, spread_min_points, slippage_points, commission_per_lot, risk_usd, min_score, strategies`). `GET /api/backtest`, `GET /api/backtest/{id}`, `GET /api/stats` (señales en vivo cerradas).
+- Histórico: el gateway pide hasta 100.000 velas; MT5 entrega como máximo lo configurado en *Herramientas → Opciones → Gráficos → Máx. barras en gráfico*.
+- El spread de vela de MT5 suele ser el **mínimo** del período: usar `spread_min_points` con el spread típico real.
+- Resultado en R (1R = distancia entrada–SL planificada) y en $ con riesgo fijo por operación. Reparto TP 50/30/20, el resto sale en SL (sin mover a break-even).
+- Segmentos cronológicos 60/20/20 (desarrollo/validación/fuera de muestra). No se optimiza nada automáticamente: si se ajustan pesos o reglas, hacerlo mirando solo *desarrollo* y confirmar en *validación*; *fuera de muestra* se mira una sola vez al final.
+- Criterio mínimo sugerido antes de confiar en una estrategia: ≥ 100 operaciones, PF > 1,2 y expectativa > 0 en los tres segmentos con costos realistas.
 
 ## Tests (cualquier SO)
 

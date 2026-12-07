@@ -86,17 +86,20 @@ def sr_levels(ps: list[Pivot], atr_last: float, close_last: float, i_last: int,
     tol = tol_atr * atr_last
     pts = sorted(ps, key=lambda p: p.price)
     clusters: list[list[Pivot]] = [[pts[0]]]
+    ssum = pts[0].price
     for p in pts[1:]:
         cl = clusters[-1]
-        if p.price - np.mean([x.price for x in cl]) <= tol:
+        if p.price - ssum / len(cl) <= tol:
             cl.append(p)
+            ssum += p.price
         else:
             clusters.append([p])
+            ssum = p.price
     out = []
     for cl in clusters:
         if len(cl) < 2:
             continue
-        price = float(np.mean([x.price for x in cl]))
+        price = sum(x.price for x in cl) / len(cl)
         rec = sum(1 for x in cl if x.index >= i_last - recent)
         out.append(Level(price, "support" if price < close_last else "resistance", len(cl),
                          len(cl) + 0.5 * rec, max(x.index for x in cl)))

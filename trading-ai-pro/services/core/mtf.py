@@ -59,17 +59,12 @@ def _f(x) -> float | None:
     return None if x is None or not np.isfinite(x) else round(float(x), 6)
 
 
-def classify(closed: list[dict], p: Params) -> dict:
-    """Tendencia en la última vela CERRADA según docs/ESTRATEGIAS.md §1."""
-    if len(closed) < 250:
-        return {"trend": "INSUFICIENTE", "reason": f"{len(closed)} velas cerradas (< 250)"}
-    s = compute(closed, p)
-    i = len(closed) - 1
+def trend_at(s: dict, ps: list, i: int, p: Params) -> dict:
+    """Regla de tendencia en la barra i. `ps`: pivots confirmados hasta i (sin futuro)."""
     c, e50, e200, atr_ = s["close"][i], s["ema50"][i], s["ema200"][i], s["atr"][i]
     lb = p.slope_lookback
     slope = (e50 - s["ema50"][i - lb]) / atr_ if atr_ and np.isfinite(atr_) and atr_ > 0 else np.nan
-    adx_, pdi, ndi = s["adx"][i], s["pdi"][i], s["ndi"][i]
-    ps = pivots(s["time"], s["high"], s["low"], p.pivot_k, s["atr"])
+    adx_ = s["adx"][i]
     ph, pl = last_of(ps, "high"), last_of(ps, "low")
     hl = (ph.label if ph else "", pl.label if pl else "")
 
@@ -98,6 +93,19 @@ def classify(closed: list[dict], p: Params) -> dict:
         # mostrar el lado con más condiciones cumplidas
         checks = bull if sum(bull.values()) >= sum(bear.values()) else bear
     lean = "alcista" if sum(bull.values()) > sum(bear.values()) else "bajista" if sum(bear.values()) > sum(bull.values()) else "neutral"
+    return {"trend": trend, "checks": checks, "lean": lean, "slope": slope}
+
+
+def classify(closed: list[dict], p: Params) -> dict:
+    """Tendencia en la última vela CERRADA según docs/ESTRATEGIAS.md §1."""
+    if len(closed) < 250:
+        return {"trend": "INSUFICIENTE", "reason": f"{len(closed)} velas cerradas (< 250)"}
+    s = compute(closed, p)
+    i = len(closed) - 1
+    ps = pivots(s["time"], s["high"], s["low"], p.pivot_k, s["atr"])
+    r = trend_at(s, ps, i, p)
+    trend, checks, lean, slope = r["trend"], r["checks"], r["lean"], r["slope"]
+    c, atr_, adx_, pdi, ndi = s["close"][i], s["atr"][i], s["adx"][i], s["pdi"][i], s["ndi"][i]
 
     from .structure import sr_levels
     lv = sr_levels(ps, atr_, c, i) if np.isfinite(atr_) else []

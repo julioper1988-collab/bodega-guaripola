@@ -23,6 +23,7 @@
       <div><span class="lbl">Spread</span> <span id="spread" class="num">—</span></div>
     </div>
     <span id="status-pill" class="pill pill-neutral" title="Estado de datos">—</span>
+    <button id="bt-open" class="btn-ghost">Backtest</button>
     <button id="theme" class="btn-ghost" aria-label="Cambiar tema">Tema</button>
   </header>
 
@@ -127,6 +128,32 @@
   <dialog id="sig-dialog" class="sig-dialog">
     <div class="sig-dialog-head"><h3 id="sd-title"></h3><button type="button" id="sd-close" class="btn-ghost">Cerrar</button></div>
     <div id="sd-body"></div>
+  </dialog>
+
+  <dialog id="bt-dialog" class="sig-dialog">
+    <div class="sig-dialog-head"><h3>Backtesting y estadísticas</h3><button type="button" id="bt-close" class="btn-ghost">Cerrar</button></div>
+    <div class="tabs bt-tabs" role="tablist">
+      <button type="button" class="tab active" data-bt="run">Backtest</button>
+      <button type="button" class="tab" data-bt="live">Señales en vivo</button>
+    </div>
+    <div id="bt-run">
+      <form id="bt-form" class="form-grid bt-grid">
+        <label>Estilo / TF<select name="stf"><option value="intraday|M15">Intraday M15</option><option value="intraday|M30">Intraday M30</option><option value="scalping|M5">Scalping M5</option><option value="scalping|M1">Scalping M1</option></select></label>
+        <label>Velas<input name="bars" type="number" min="500" max="50000" value="5000"></label>
+        <label>Spread mín. (puntos)<input name="spread_min_points" type="number" min="0" step="any" value="0"></label>
+        <label>Deslizamiento (puntos)<input name="slippage_points" type="number" min="0" step="any" value="0"></label>
+        <label>Comisión/lote (ida y vuelta)<input name="commission_per_lot" type="number" min="0" step="any" value="0"></label>
+        <label>Riesgo $/operación<input name="risk_usd" type="number" min="1" step="any" value="100"></label>
+        <label>Puntuación mín.<input name="min_score" type="number" min="0" max="100" value="0"></label>
+        <label>Estrategias (vacío = todas)<input name="strategies" placeholder="B1,S3,…"></label>
+        <button type="submit">Ejecutar backtest</button>
+      </form>
+      <p class="muted small">Misma lógica que en vivo, sin mirar el futuro, SL antes que TP dentro de la vela. Resultados hipotéticos: no garantizan resultados futuros.</p>
+      <div id="bt-out"></div>
+      <h4>Corridas anteriores</h4>
+      <div id="bt-runs"></div>
+    </div>
+    <div id="bt-live" hidden></div>
   </dialog>
 
   <dialog id="login">

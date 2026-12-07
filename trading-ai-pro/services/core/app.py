@@ -23,6 +23,7 @@ from .sources import DemoSource, GatewaySource, SourceError
 from .ai import AIService, build_input, state_hash
 from .engine import Engine
 from .risk_service import RiskService
+from . import backtest
 from .signals import Journal, SignalManager, SignalRepo
 from .store import WARMUP, CandleStore
 
@@ -236,6 +237,53 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
 
+    # ---------- Fase 7: backtesting y estadísticas ----------
+    bt_repo = backtest.BacktestRepo(repo.db)
+    bt_lock = asyncio.Lock()
+
+    @app.post("/api/backtest", dependencies=[Depends(auth)])
+    async def run_backtest(body: BacktestIn):
+        if body.symbol not in s.symbol_list:
+            raise HTTPException(404, "Símbolo no habilitado")
+        bp = backtest.BTParams(**body.model_dump(exclude={"symbol", "bars"}))
+        errs = bp.validate()
+        if errs:
+            raise HTTPException(422, "; ".join(errs))
+        if bt_lock.locked():
+            raise HTTPException(409, "Ya hay un backtest en curso")
+        async with bt_lock:
+            try:
+                spec = await source.spec(body.symbol)
+                secs = TIMEFRAME_SECONDS[bp.tf]
+                data = {}
+                for tf in backtest.needed_tfs(bp):
+                    cnt = min(100_000, body.bars * secs // TIMEFRAME_SECONDS[tf] + bp.warmup + 300)
+                    data[tf] = (await source.candles(body.symbol, tf, cnt))["candles"]
+            except SourceError as e:
+                raise HTTPException(503, str(e)) from e
+            try:
+                res = await asyncio.to_thread(backtest.run_from_candles, body.symbol, data, spec, bp,
+                                              None, None, source.demo)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+            res["id"] = bt_repo.save(res)
+        return envelope(res)
+
+    @app.get("/api/backtest", dependencies=[Depends(auth)])
+    def list_backtests(limit: int = Query(20, ge=1, le=100)):
+        return envelope(bt_repo.list(limit))
+
+    @app.get("/api/backtest/{rid}", dependencies=[Depends(auth)])
+    def get_backtest(rid: str):
+        r = bt_repo.get(rid)
+        if r is None:
+            raise HTTPException(404, "No encontrado")
+        return envelope(r)
+
+    @app.get("/api/stats", dependencies=[Depends(auth)])
+    def stats(symbol: str | None = None, risk_usd: float = Query(100.0, gt=0)):
+        return envelope(backtest.live_report(repo.list(symbol, False, 5000), risk_usd))
+
     @app.websocket("/api/ws")
     async def ws(websocket: WebSocket, token: str | None = Query(default=None)):
         if not _valid(token):
@@ -277,6 +325,20 @@ class TradeIn(BaseModel):
     take_profit: float | None = Field(default=None, gt=0)
     signal_id: str | None = None
     notes: str = Field(default="", max_length=500)
+
+
+class BacktestIn(BaseModel):
+    symbol: str
+    style: str = Field("intraday", pattern="^(intraday|scalping)$")
+    tf: str = "M15"
+    bars: int = Field(5000, ge=500, le=50_000)
+    spread_min_points: float = Field(0.0, ge=0)
+    slippage_points: float = Field(0.0, ge=0)
+    commission_per_lot: float = Field(0.0, ge=0)
+    risk_usd: float = Field(100.0, gt=0)
+    min_score: float = Field(0.0, ge=0, le=100)
+    strategies: list[str] | None = None
+    warmup: int = Field(500, ge=250, le=5000)
 
 
 class TradeCloseIn(BaseModel):

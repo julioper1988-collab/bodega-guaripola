@@ -61,6 +61,7 @@ class Ctx:
     spread: float                  # en precio
     i: int
     p: StratParams = field(default_factory=StratParams)
+    cache: dict = field(default_factory=dict)   # memo de cálculos que solo dependen de barras <= b
 
     @property
     def atr(self) -> float:
@@ -183,7 +184,9 @@ def _retest(x: Ctx, buy: bool) -> list[Setup]:
     o, h, l, c = s["open"], s["high"], s["low"], s["close"]
     code = "B3" if buy else "S3"
     for b in range(i - 1, max(i - x.p.retest_bars - 1, 21), -1):
-        prev_levels = st.sr_levels(st.confirmed_before(x.ps, b), s["atr"][b], c[b - 1], b - 1)
+        prev_levels = x.cache.get(("lv", b))
+        if prev_levels is None:
+            prev_levels = x.cache[("lv", b)] = st.sr_levels(st.confirmed_before(x.ps, b), s["atr"][b], c[b - 1], b - 1)
         lv = st.nearest(prev_levels, c[b - 1], "resistance" if buy else "support")
         if lv is None:
             continue

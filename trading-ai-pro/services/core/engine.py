@@ -211,7 +211,7 @@ class Engine:
             "level": su.level, "warnings": warnings, "expiry_bars": exp_bars,
             "expires_at": int((last["time_utc"] + secs * (exp_bars + 1)) * 1000),
             "cooldown_ms": exp_bars * secs * 1000, "near_dist": self.sp.near_atr * x.atr,
-            "data_status_at_detection": data_status, "demo": bool(self.src.demo), "risk": risk_info,
+            "data_status_at_detection": data_status, "demo": bool(self.src.demo), "risk_calc": risk_info,
             "context": {"ctx_trend": x.ctx_trend, "tf_trend": x.tf_trend, "atr": round(x.atr, 6),
                         "spread": round(x.spread, 6), "mtf": per_tf_summary(per_tf)},
         }
