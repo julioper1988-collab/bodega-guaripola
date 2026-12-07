@@ -111,7 +111,12 @@
           <div id="trades-list"></div>
         </details>
       </div>
-      <div class="card pending"><h3>Análisis IA</h3><p class="muted">Fase 6.</p></div>
+      <div class="card" id="ai-card">
+        <div class="ai-head"><h3>Análisis IA</h3><button type="button" id="ai-refresh" class="btn-ghost">Actualizar</button></div>
+        <p id="ai-status" class="muted small"></p>
+        <div id="ai-body"></div>
+        <p class="muted small">Interpretación de los datos calculados. No es asesoramiento financiero ni probabilidad de éxito.</p>
+      </div>
       <details class="card">
         <summary><h3>Indicadores</h3></summary>
         <div id="ind-settings"></div>

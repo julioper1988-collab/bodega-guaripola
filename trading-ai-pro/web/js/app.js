@@ -343,7 +343,7 @@
     buildChart(); loadCandles();
   };
 
-  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); loadAnalysis(); loadSignals(); };
+  $("symbol").onchange = (e) => { state.symbol = e.target.value; localStorage.setItem("tap_symbol", state.symbol); loadCandles(); loadAnalysis(); loadSignals(); loadAI(); };
 
   $("login-form").addEventListener("submit", () => {
     state.token = $("token").value.trim();
@@ -369,6 +369,9 @@
     loadRisk();
     clearInterval(state.riskTimer);
     state.riskTimer = setInterval(loadRisk, 30000);
+    loadAI();
+    clearInterval(state.aiTimer);
+    state.aiTimer = setInterval(loadAI, 60000);
     clearInterval(state.anaTimer);
     state.anaTimer = setInterval(loadAnalysis, 30000);
     if (state.ws) { state.ws.onclose = null; state.ws.close(); }
@@ -669,6 +672,29 @@
     const g2 = document.createElement("div"); g2.className = "param-grid"; g2.append(...params);
     box.replaceChildren(g1, g2, reset);
   }
+  // ---------- Análisis IA (Fase 6) ----------
+  const AI_STATUS = {
+    ok: ["IA verificada", "ok"], desactivada: ["IA desactivada — resumen automático", ""],
+    error: ["IA no disponible — resumen automático", "bad"], rechazada: ["Respuesta IA descartada (cifras no verificables) — resumen automático", "warn"],
+    limite: ["Tope diario de IA — resumen automático", "warn"],
+  };
+  async function loadAI(force) {
+    let d;
+    try { d = (await api(`/api/ai?symbol=${encodeURIComponent(state.symbol)}${force ? "&force=true" : ""}`)).data; }
+    catch (e) { $("ai-status").textContent = "Error: " + e.message; return; }
+    const useAI = d.status === "ok" && d.sections;
+    const [txt, cls] = AI_STATUS[d.status] || [d.status, ""];
+    const st = $("ai-status"); st.replaceChildren(el("span", "tag " + cls, txt));
+    if (d.demo) st.append(el("span", "tag warn", "DEMO"));
+    if (useAI) st.append(document.createTextNode(` ${d.model || ""} · ${new Date(d.created_at).toLocaleTimeString()}${d.cached ? " · caché" : ""}`));
+    if (d.stale || (!useAI && d.detail)) st.append(el("div", "", d.detail || ""));
+    const sec = useAI ? d.sections : d.fallback;
+    $("ai-body").replaceChildren(...Object.entries(d.labels).map(([k, lbl]) => {
+      const p = el("p", "ai-sec"); p.append(el("b", "", lbl), document.createTextNode(sec[k] || "—")); return p;
+    }));
+  }
+  $("ai-refresh").onclick = () => loadAI(true);
+
   const saveCfg = () => localStorage.setItem("tap_ind", JSON.stringify(state.cfg));
 
   document.documentElement.dataset.theme = localStorage.getItem("tap_theme") || "dark";

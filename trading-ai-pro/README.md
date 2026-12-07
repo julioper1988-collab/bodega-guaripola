@@ -15,7 +15,8 @@ Plataforma privada de **análisis** de mercado sobre MetaTrader 5 / Exness. **No
 | 3 Motor técnico | EMA 9/20/50/100/200, RSI, MACD, ADX/±DI, ATR, Bollinger, VWAP (aprox.), Fibonacci, pivots HH/HL/LH/LL, tendencia por TF (M1–D1) con condiciones explicadas. Configurable desde el panel. Tests vs implementaciones de referencia + anti-lookahead. **Pendiente comparación contra MT5 real.** |
 | 4 Estrategias | 18 reglas (B1–B9, S1–S9), SL/TP1-3 con RR, puntuación 0–100 desglosada, máquina de estados por tick (BID/ASK), historial SQLite, radar con filtros y detalle. Probado con series sintéticas y DEMO. **Pendiente con datos reales y backtesting (Fase 7) antes de confiar en pesos/reglas.** |
 | 5 Riesgo | Lotaje por capital/%/SL/tick value/step/mínimo/máximo/comisión, margen (MT5 `order_calc_margin`), ganancia por TP y reparto, protecciones (pérdida diaria, riesgo acumulado, operaciones/día, pérdidas consecutivas + descanso, spread, volatilidad). Descarta oportunidades con lotaje mínimo incompatible. Diario de operaciones reales manual. **Pendiente validar contra MT5 real.** |
-| 6–9 | Pendiente |
+| 6 IA | Explicación en español (OpenAI) de datos ya calculados, 10 secciones. Validación anti-invención de cifras, caché por estado, intervalo mínimo y tope diario. Sin clave → resumen automático determinista. **Pendiente probar con clave real.** |
+| 7–9 | Pendiente |
 
 ## Prueba rápida en Windows (scripts)
 
@@ -94,6 +95,13 @@ Lightweight Charts 5.3.0 (Apache-2.0, © TradingView) incluido en `web/vendor/`.
 - Límites diarios basados en **operaciones reales registradas manualmente** (el sistema no ejecuta órdenes).
 
 **Verificación con MT5** (criterio de aceptación): para 10 combinaciones entrada/SL comparar `loss_at_sl` con la pérdida que muestra MT5 al arrastrar un SL en una orden de prueba (sin enviarla), o con `order_calc_profit`, y el margen con el que informa el terminal.
+
+## Fase 6 — análisis IA
+
+- `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL` (sin ellos funciona igual con resumen automático). `CORE_AI_MIN_INTERVAL_S` (300), `CORE_AI_MAX_CALLS_PER_DAY` (100).
+- `GET /api/ai?symbol=…&force=true`. Solo se consulta a la IA si cambió el estado (tendencias, señales, protecciones, precio en pasos de 0,5 ATR M15).
+- La IA recibe solo JSON calculado por el motor. Toda cifra ≥ 10 de la respuesta debe existir en esos datos (±0,1 %); si no, se descarta y se muestra el resumen automático.
+- Respuestas guardadas en `ai_analyses` (SQLite) con tokens usados.
 
 ## Tests (cualquier SO)
 

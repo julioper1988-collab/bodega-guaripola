@@ -158,3 +158,10 @@ details.card summary h3 { display: inline; }
 .calc-res td { padding: 2px 4px; border-top: 1px solid var(--border); }
 .trade { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; padding: 4px 0; border-top: 1px solid var(--border); }
 .trade button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+
+/* ---------- IA (Fase 6) ---------- */
+.ai-head { display: flex; justify-content: space-between; align-items: center; }
+.ai-head h3 { margin: 0; }
+.ai-head button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.ai-sec { margin: 8px 0 0; font-size: 13px; }
+.ai-sec b { display: block; font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 600; }

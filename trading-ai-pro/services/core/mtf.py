@@ -99,6 +99,12 @@ def classify(closed: list[dict], p: Params) -> dict:
         checks = bull if sum(bull.values()) >= sum(bear.values()) else bear
     lean = "alcista" if sum(bull.values()) > sum(bear.values()) else "bajista" if sum(bear.values()) > sum(bull.values()) else "neutral"
 
+    from .structure import sr_levels
+    lv = sr_levels(ps, atr_, c, i) if np.isfinite(atr_) else []
+    sup = sorted([x for x in lv if x.kind == "support"], key=lambda x: c - x.price)[:3]
+    res = sorted([x for x in lv if x.kind == "resistance"], key=lambda x: x.price - c)[:3]
+    levels = {"support": [{"price": _f(x.price), "touches": x.touches} for x in sup],
+              "resistance": [{"price": _f(x.price), "touches": x.touches} for x in res]}
     imp = last_impulse(ps)
     fib = None
     if imp:
@@ -124,6 +130,7 @@ def classify(closed: list[dict], p: Params) -> dict:
         "macd": _f(s["macd"][i]), "macd_signal": _f(s["macd_signal"][i]),
         "last_pivots": [x.dict() for x in ps[-4:]],
         "fibonacci": fib,
+        "levels": levels,
     }
 
 

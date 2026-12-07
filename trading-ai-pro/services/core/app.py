@@ -20,6 +20,7 @@ from . import indicators as ind
 from . import mtf
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
+from .ai import AIService, build_input, state_hash
 from .engine import Engine
 from .risk_service import RiskService
 from .signals import Journal, SignalManager, SignalRepo
@@ -65,6 +66,9 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
     risk_svc = RiskService(source, Journal(repo))
     engine = Engine(source, store, manager, s.symbol_list, risk_service=risk_svc)
     app.state.engine, app.state.manager, app.state.risk = engine, manager, risk_svc
+    ai_svc = AIService(s.openai_api_key, s.openai_model or "", repo.db, s.openai_base_url,
+                       s.ai_min_interval_s, s.ai_max_calls_per_day)
+    app.state.ai = ai_svc
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -172,6 +176,20 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         if not sig:
             raise HTTPException(404, "Señal no encontrada")
         return envelope({"signal": sig, "events": repo.events(sid)})
+
+    # ---------- Fase 6: IA ----------
+    @app.get("/api/ai", dependencies=[Depends(auth)])
+    async def ai(symbol: str, force: bool = False):
+        _check_sym_tf(symbol, "M5")
+        snap = next((x for x in (source.latest or {}).get("symbols", []) if x["symbol"] == symbol), None)
+        per_tf = await engine.analysis(symbol, mtf.Params())
+        an = {"timeframes": per_tf, "summary": mtf.summarize(per_tf)}
+        sigs = [x for x in manager.active.values() if x["symbol"] == symbol]
+        guard = (await risk_svc.status())["guard"]
+        inp = build_input(symbol, snap, an, sigs, guard, source.demo)
+        atr = (per_tf.get("M15") or {}).get("atr")
+        h = state_hash(inp, 0.5 * atr if atr else None)
+        return envelope(await ai_svc.analyze(symbol, inp, h, force=force))
 
     # ---------- Fase 5: riesgo ----------
     @app.get("/api/risk/status", dependencies=[Depends(auth)])
