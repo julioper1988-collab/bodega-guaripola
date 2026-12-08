@@ -394,6 +394,7 @@
     try {
       const res = await api(`/api/signals?symbol=${encodeURIComponent(state.symbol)}&scope=${state.scope}`);
       state.signals = res.data.signals;
+      state.discarded = (res.data.discarded || []).filter((d) => d.symbol === state.symbol);
       const sel = $("f-strat"), cur = sel.value;
       const names = [...new Map(state.signals.map((x) => [x.strategy_code, x.strategy_name])).entries()].sort();
       sel.replaceChildren(new Option("Estrategia: todas", ""), ...names.map(([c, n]) => new Option(`${c} · ${n}`, c, false, c === cur)));
@@ -421,6 +422,7 @@
     const title = el("div", "sig-title", `${x.strategy_code} · ${x.strategy_name}`);
     if (x.counter_trend) title.append(el("span", "tag warn", "contratendencia"));
     if (x.demo) title.append(el("span", "tag warn", "DEMO"));
+    if (x.risk_calc?.incompatible) title.append(el("span", "tag bad", `lote mín. = ${x.risk_calc.min_lot_risk_pct}% del capital`));
     m.append(title);
     const stCls = PENDING.includes(x.state) ? "warn" : ["SL_ALCANZADO", "INVALIDADA", "EXPIRADA"].includes(x.state) ? "bad" : "ok";
     const meta = el("div", "sig-meta", `${x.timeframe} · ${x.style} · `);
@@ -448,12 +450,34 @@
   function renderRadar() {
     const list = filtered().sort((a, b) => b.score - a.score);
     const box = $("radar-list");
+    const disc = discardedBlock();
+    if (!list.length && state.scope === "active" && disc.length) {
+      box.replaceChildren(el("p", "empty", "Sin oportunidades activas que cumplan los filtros."), ...disc); return;
+    }
     if (!list.length) { box.replaceChildren(el("p", "empty", state.scope === "active" ? "Sin oportunidades activas que cumplan los filtros." : "Sin historial.")); return; }
     if (state.scope === "history") { box.replaceChildren(...list.map(sigCard)); return; }
     const conf = list.filter((x) => !PENDING.includes(x.state)), pend = list.filter((x) => PENDING.includes(x.state));
     box.replaceChildren(
       el("div", "group-title", `Confirmadas / en curso (${conf.length})`), ...(conf.length ? conf.map(sigCard) : [el("p", "empty", "Ninguna.")]),
-      el("div", "group-title", `Pendientes de confirmación (${pend.length})`), ...(pend.length ? pend.map(sigCard) : [el("p", "empty", "Ninguna.")]));
+      el("div", "group-title", `Pendientes de confirmación (${pend.length})`), ...(pend.length ? pend.map(sigCard) : [el("p", "empty", "Ninguna.")]),
+      ...disc);
+  }
+
+  // Oportunidades detectadas pero descartadas por filtros duros (spread, RR, lote incompatible con el riesgo)
+  function discardedBlock() {
+    const seen = new Map();
+    for (const d of state.discarded || []) seen.set(`${d.code}|${d.tf}|${d.direction}`, d);
+    const items = [...seen.values()].sort((a, b) => b.time - a.time).slice(0, 8);
+    if (!items.length) return [];
+    const det = el("details");
+    det.append(el("summary", "group-title", `Descartadas por filtros (${items.length}) — ver motivo`));
+    for (const d of items) {
+      const row = el("div", "sig-meta", `${new Date(d.time).toLocaleTimeString()} · ${d.direction} ${d.code} ${d.tf}: ${d.reasons.join("; ")}`);
+      det.append(row);
+    }
+    if (items.some((d) => d.reasons.some((x) => /lot|lote/i.test(x))))
+      det.append(el("p", "muted small", "Lote incompatible: con el capital y % de riesgo configurados, el lote mínimo del instrumento arriesga más de lo permitido. Ajuste en Riesgo → Ajustes (capital manual o % de riesgo) o use una cuenta con más saldo / demo."));
+    return [det];
   }
 
   async function openSignal(id) {
@@ -469,7 +493,9 @@
      ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
      ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
      ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
-     ["Lote sugerido", x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
+     ["Lote sugerido", x.risk_calc?.incompatible
+        ? `INCOMPATIBLE: lote mínimo ${x.risk_calc.min_lot} pierde ${money(x.risk_calc.min_lot_loss)} en SL (${x.risk_calc.min_lot_risk_pct}% del capital; su límite ${x.risk_calc.risk_pct}%)`
+        : x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
     ].forEach(([k, v]) => { const tr = el("tr"); tr.append(el("th", null, k), el("td", null, v)); lvl.append(tr); });
     const brk = el("table");
     const hr = el("tr"); ["Componente", "Peso", "Aporte", "Detalle"].forEach((h) => hr.append(el("th", null, h))); brk.append(hr);
@@ -520,6 +546,7 @@
     ["max_trades_per_day", "Operaciones/día máx."], ["max_consecutive_losses", "Pérdidas consecutivas máx."],
     ["cooldown_minutes", "Descanso (min)"], ["max_spread_points", "Spread máx. pts (0 = sin límite)"],
     ["extreme_vol_ratio", "Volatilidad extrema (× ATR medio)"],
+    ["show_incompatible", "Mostrar señales aunque el lote mínimo supere mi riesgo", "bool"],
   ];
 
   async function loadRisk() {
@@ -604,7 +631,7 @@
     const f = $("trade-form");
     f.elements.direction.value = x.direction; f.elements.entry_price.value = +x.entry.toFixed(5);
     f.elements.stop_loss.value = +x.stop_loss.toFixed(5); f.elements.take_profit.value = +x.tp1.toFixed(5);
-    f.elements.volume.value = x.risk_calc?.lot || ""; f.elements.signal_id.value = x.id;
+    f.elements.volume.value = x.risk_calc?.incompatible ? x.risk_calc.min_lot : (x.risk_calc?.lot || ""); f.elements.signal_id.value = x.id;
     f.closest("details").open = true;
     $("risk-card").scrollIntoView({ behavior: "smooth" });
   }

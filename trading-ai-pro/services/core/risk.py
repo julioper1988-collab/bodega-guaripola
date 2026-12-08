@@ -38,6 +38,8 @@ class RiskSettings:
     cooldown_minutes: int = 120
     max_spread_points: float = 0.0     # 0 => sin límite
     extreme_vol_ratio: float = 2.5
+    # True: mostrar oportunidades aunque el lote mínimo supere el riesgo (con advertencia). False: descartarlas.
+    show_incompatible: bool = True
 
     def validate(self) -> list[str]:
         e = []

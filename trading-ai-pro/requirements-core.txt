@@ -1,0 +1,8 @@
+# Dashboard / motor (cualquier SO). El gateway agrega MetaTrader5 (requirements-gateway.txt).
+numpy
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+pydantic-settings>=2.2
+httpx>=0.27
+cryptography>=42
