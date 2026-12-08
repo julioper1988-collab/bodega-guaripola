@@ -247,6 +247,19 @@
     $("mtf-body").replaceChildren(...rows);
   }
 
+  // Cuenta regresiva hasta el cierre de la vela actual (velas alineadas a la hora del servidor)
+  function renderBarTimer() {
+    const el_ = $("bar-timer"), secs = TF_SECS[state.tf];
+    if (state.srvDelta == null || !secs) { el_.textContent = ""; return; }
+    const now = Math.floor((Date.now() + state.srvDelta) / 1000);
+    const rem = secs - (now % secs);
+    const h = Math.floor(rem / 3600), m = Math.floor((rem % 3600) / 60), s_ = rem % 60;
+    const p2 = (n) => String(n).padStart(2, "0");
+    el_.textContent = `⏱ cierre en ${h ? h + ":" + p2(m) : p2(m)}:${p2(s_)}`;
+    el_.classList.toggle("soon", rem <= 10);
+  }
+  setInterval(renderBarTimer, 1000);
+
   function renderBarState() {
     const b = state.lastBar;
     $("bar-state").textContent = b ? (b.is_closed ? "última vela cerrada" : "vela en formación") : "";
@@ -292,6 +305,8 @@
       $("spread").textContent = `${t.spread_points} pts`;
       $("q-age").textContent = `${t.age_seconds.toFixed(1)} s`;
       state.lastTick = t;
+      // reloj del servidor estimado: hora del último tick + su antigüedad
+      if (t.server_time_msc != null) state.srvDelta = t.server_time_msc + (t.age_seconds || 0) * 1000 - Date.now();
       document.title = `${fmt(t.bid)} · ${state.symbol} · Trading AI Pro`;
       if (env.gateway_reachable && st.terminal.connected) onTick(t);
     }
