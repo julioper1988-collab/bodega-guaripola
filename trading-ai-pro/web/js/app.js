@@ -394,6 +394,7 @@
     try {
       const res = await api(`/api/signals?symbol=${encodeURIComponent(state.symbol)}&scope=${state.scope}`);
       state.signals = res.data.signals;
+      state.discarded = (res.data.discarded || []).filter((d) => d.symbol === state.symbol);
       const sel = $("f-strat"), cur = sel.value;
       const names = [...new Map(state.signals.map((x) => [x.strategy_code, x.strategy_name])).entries()].sort();
       sel.replaceChildren(new Option("Estrategia: todas", ""), ...names.map(([c, n]) => new Option(`${c} · ${n}`, c, false, c === cur)));
@@ -448,12 +449,34 @@
   function renderRadar() {
     const list = filtered().sort((a, b) => b.score - a.score);
     const box = $("radar-list");
+    const disc = discardedBlock();
+    if (!list.length && state.scope === "active" && disc.length) {
+      box.replaceChildren(el("p", "empty", "Sin oportunidades activas que cumplan los filtros."), ...disc); return;
+    }
     if (!list.length) { box.replaceChildren(el("p", "empty", state.scope === "active" ? "Sin oportunidades activas que cumplan los filtros." : "Sin historial.")); return; }
     if (state.scope === "history") { box.replaceChildren(...list.map(sigCard)); return; }
     const conf = list.filter((x) => !PENDING.includes(x.state)), pend = list.filter((x) => PENDING.includes(x.state));
     box.replaceChildren(
       el("div", "group-title", `Confirmadas / en curso (${conf.length})`), ...(conf.length ? conf.map(sigCard) : [el("p", "empty", "Ninguna.")]),
-      el("div", "group-title", `Pendientes de confirmación (${pend.length})`), ...(pend.length ? pend.map(sigCard) : [el("p", "empty", "Ninguna.")]));
+      el("div", "group-title", `Pendientes de confirmación (${pend.length})`), ...(pend.length ? pend.map(sigCard) : [el("p", "empty", "Ninguna.")]),
+      ...disc);
+  }
+
+  // Oportunidades detectadas pero descartadas por filtros duros (spread, RR, lote incompatible con el riesgo)
+  function discardedBlock() {
+    const seen = new Map();
+    for (const d of state.discarded || []) seen.set(`${d.code}|${d.tf}|${d.direction}`, d);
+    const items = [...seen.values()].sort((a, b) => b.time - a.time).slice(0, 8);
+    if (!items.length) return [];
+    const det = el("details");
+    det.append(el("summary", "group-title", `Descartadas por filtros (${items.length}) — ver motivo`));
+    for (const d of items) {
+      const row = el("div", "sig-meta", `${new Date(d.time).toLocaleTimeString()} · ${d.direction} ${d.code} ${d.tf}: ${d.reasons.join("; ")}`);
+      det.append(row);
+    }
+    if (items.some((d) => d.reasons.some((x) => /lot|lote/i.test(x))))
+      det.append(el("p", "muted small", "Lote incompatible: con el capital y % de riesgo configurados, el lote mínimo del instrumento arriesga más de lo permitido. Ajuste en Riesgo → Ajustes (capital manual o % de riesgo) o use una cuenta con más saldo / demo."));
+    return [det];
   }
 
   async function openSignal(id) {
