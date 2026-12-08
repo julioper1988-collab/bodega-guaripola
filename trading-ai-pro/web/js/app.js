@@ -422,6 +422,7 @@
     const title = el("div", "sig-title", `${x.strategy_code} · ${x.strategy_name}`);
     if (x.counter_trend) title.append(el("span", "tag warn", "contratendencia"));
     if (x.demo) title.append(el("span", "tag warn", "DEMO"));
+    if (x.risk_calc?.incompatible) title.append(el("span", "tag bad", `lote mín. = ${x.risk_calc.min_lot_risk_pct}% del capital`));
     m.append(title);
     const stCls = PENDING.includes(x.state) ? "warn" : ["SL_ALCANZADO", "INVALIDADA", "EXPIRADA"].includes(x.state) ? "bad" : "ok";
     const meta = el("div", "sig-meta", `${x.timeframe} · ${x.style} · `);
@@ -492,7 +493,9 @@
      ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
      ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
      ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
-     ["Lote sugerido", x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
+     ["Lote sugerido", x.risk_calc?.incompatible
+        ? `INCOMPATIBLE: lote mínimo ${x.risk_calc.min_lot} pierde ${money(x.risk_calc.min_lot_loss)} en SL (${x.risk_calc.min_lot_risk_pct}% del capital; su límite ${x.risk_calc.risk_pct}%)`
+        : x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
     ].forEach(([k, v]) => { const tr = el("tr"); tr.append(el("th", null, k), el("td", null, v)); lvl.append(tr); });
     const brk = el("table");
     const hr = el("tr"); ["Componente", "Peso", "Aporte", "Detalle"].forEach((h) => hr.append(el("th", null, h))); brk.append(hr);
@@ -543,6 +546,7 @@
     ["max_trades_per_day", "Operaciones/día máx."], ["max_consecutive_losses", "Pérdidas consecutivas máx."],
     ["cooldown_minutes", "Descanso (min)"], ["max_spread_points", "Spread máx. pts (0 = sin límite)"],
     ["extreme_vol_ratio", "Volatilidad extrema (× ATR medio)"],
+    ["show_incompatible", "Mostrar señales aunque el lote mínimo supere mi riesgo", "bool"],
   ];
 
   async function loadRisk() {
@@ -627,7 +631,7 @@
     const f = $("trade-form");
     f.elements.direction.value = x.direction; f.elements.entry_price.value = +x.entry.toFixed(5);
     f.elements.stop_loss.value = +x.stop_loss.toFixed(5); f.elements.take_profit.value = +x.tp1.toFixed(5);
-    f.elements.volume.value = x.risk_calc?.lot || ""; f.elements.signal_id.value = x.id;
+    f.elements.volume.value = x.risk_calc?.incompatible ? x.risk_calc.min_lot : (x.risk_calc?.lot || ""); f.elements.signal_id.value = x.id;
     f.closest("details").open = true;
     $("risk-card").scrollIntoView({ behavior: "smooth" });
   }

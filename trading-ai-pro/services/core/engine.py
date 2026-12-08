@@ -163,7 +163,12 @@ class Engine:
             rc = risk.calc(rctx["settings"], rctx["spec"], rctx["account"], su.direction, pl["entry"],
                            pl["stop_loss"], [pl["tp1"], pl["tp2"], pl["tp3"]])
             if not rc.get("ok"):
-                filt = [rc.get("reason", "lotaje incompatible")]
+                if rc.get("compatible") is False and "min_lot_loss" in rc and rctx["settings"].show_incompatible:
+                    risk_info = {"incompatible": True, "reason": rc["reason"], "min_lot": rctx["spec"].volume_min,
+                                 "min_lot_loss": rc["min_lot_loss"], "min_lot_risk_pct": rc["min_lot_risk_pct"],
+                                 "capital": rc["capital"], "risk_pct": rc["risk_pct"]}
+                else:
+                    filt = [rc.get("reason", "lotaje incompatible")]
             else:
                 risk_info = {k: rc[k] for k in ("lot", "loss_at_sl", "risk_pct_real", "split", "margin",
                                                 "margin_source", "capital", "risk_pct") if k in rc}
@@ -190,6 +195,10 @@ class Engine:
             warnings.append("Volatilidad extrema (ATR > 2.5× su media).")
         if self.src.demo:
             warnings.insert(0, "DEMO: generada con datos ficticios.")
+        if risk_info and risk_info.get("incompatible"):
+            warnings.append(f"LOTE INCOMPATIBLE con su capital: el lote mínimo {risk_info['min_lot']} pierde "
+                            f"{risk_info['min_lot_loss']:.2f} en el SL ({risk_info['min_lot_risk_pct']:.1f}% del capital, "
+                            f"límite {risk_info['risk_pct']}%). Solo informativa.")
         if risk_info is None:
             warnings.append("Lotaje no verificado: " + ("capital no definido" if rctx and rctx["capital"] <= 0
                                                        else "especificación/cuenta no disponible"))

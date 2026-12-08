@@ -137,17 +137,30 @@ def test_api_risk_flow_and_no_martingale():
                                         "entry_price": 100_000, "stop_loss": 99_000}, headers=H).status_code == 422
 
 
-def test_engine_discards_incompatible_lot():
+def test_engine_discards_incompatible_lot_when_disabled():
+    a = app()
+    tc = TestClient(a)
+    tc.put("/api/risk/settings", json={"use_account_equity": False, "capital": 1, "risk_pct": 0.1,
+                                       "show_incompatible": False}, headers=H)
+    asyncio.run(a.state.engine.step())
+    assert a.state.manager.active == {}
+    assert any("incompatible" in r for d in a.state.engine.discarded for r in d["reasons"])
+
+
+def test_engine_shows_incompatible_lot_with_warning_by_default():
     a = app()
     tc = TestClient(a)
     tc.put("/api/risk/settings", json={"use_account_equity": False, "capital": 1, "risk_pct": 0.1}, headers=H)
     asyncio.run(a.state.engine.step())
-    assert a.state.manager.active == {}
-    assert any("incompatible" in r for d in a.state.engine.discarded for r in d["reasons"])
+    sigs = list(a.state.manager.active.values())
+    assert sigs and all(sg["risk_calc"]["incompatible"] and sg["risk_calc"]["min_lot_risk_pct"] > 0.1 for sg in sigs)
+    assert all(any("LOTE INCOMPATIBLE" in w for w in sg["warnings"]) for sg in sigs)
 
 
 def test_engine_attaches_risk():
     a = app()
     asyncio.run(a.state.engine.step())
     sigs = list(a.state.manager.active.values())
-    assert sigs and all(sg["risk_calc"] and sg["risk_calc"]["lot"] >= 0.01 for sg in sigs)
+    assert sigs and all(sg["risk_calc"] for sg in sigs)
+    ok = [sg for sg in sigs if not sg["risk_calc"].get("incompatible")]
+    assert all(sg["risk_calc"]["lot"] >= 0.01 for sg in ok)
