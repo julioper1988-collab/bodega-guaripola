@@ -5,6 +5,10 @@
   const $ = (id) => document.getElementById(id);
   const TF_SECS = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
   const TZ_SHIFT = -new Date().getTimezoneOffset() * 60; // LWC muestra UTC: desplazar a hora local
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const p2_ = (n) => String(n).padStart(2, "0");
+  const hhmm = (t) => { const d = new Date(t * 1000); return `${p2_(d.getUTCHours())}:${p2_(d.getUTCMinutes())}`; };
+  const ddmm = (t) => { const d = new Date(t * 1000); return `${p2_(d.getUTCDate())}/${p2_(d.getUTCMonth() + 1)}`; };
   const STALE_MS = 5000;
 
   const state = {
@@ -68,8 +72,18 @@
     ind = {}; fibLines = []; state.sigLines = [];
     chart = LWC.createChart($("chart"), {
       autoSize: true,
-      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 },
+      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6,
+        // Hora:minuto en cada marca; la fecha solo al cambiar de día/mes/año
+        tickMarkFormatter: (t, type) => (type >= 3 ? hhmm(t) : type === 2 ? ddmm(t) : type === 1 ? MESES[new Date(t * 1000).getUTCMonth()] : String(new Date(t * 1000).getUTCFullYear())) },
+      localization: { timeFormatter: (t) => `${ddmm(t)} ${hhmm(t)}` },   // etiqueta del cursor: fecha + hora:minuto
       crosshair: { mode: LWC.CrosshairMode.Normal },
+    });
+    // Leyenda de la vela bajo el cursor (o la última): hora de apertura + OHLC
+    const legend = $("chart-legend");
+    const showLegend = (b) => { legend.textContent = b ? `${ddmm(b.time)} ${hhmm(b.time)} · A ${fmt(b.open)} · Máx ${fmt(b.high)} · Mín ${fmt(b.low)} · C ${fmt(b.close)}` : ""; };
+    chart.subscribeCrosshairMove((p) => {
+      const b = p && p.time != null ? p.seriesData.get(candles) : null;
+      showLegend(b ? { ...b, time: p.time } : candles.data().at(-1));
     });
     candles = chart.addSeries(LWC.CandlestickSeries, { priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
     volume = null;
