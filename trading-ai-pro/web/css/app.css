@@ -190,3 +190,11 @@ details.card summary h3 { display: inline; }
 .news-item { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; padding: 4px 0; border-top: 1px solid var(--border); }
 .news-item.active { color: var(--warn); }
 .news-item button { min-height: 24px; padding: 0 6px; font-size: 11px; }
+
+/* Cuenta regresiva de la vela */
+.bar-timer { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 8px; }
+.bar-timer.soon { color: var(--warn); }
+
+/* Leyenda de la vela bajo el cursor */
+.chart-legend { position: absolute; top: 6px; left: 8px; z-index: 3; font-size: 12px; font-variant-numeric: tabular-nums;
+  color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
