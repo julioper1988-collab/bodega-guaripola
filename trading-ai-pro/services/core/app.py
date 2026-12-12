@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from services.mt5_gateway.timeframes import TIMEFRAME_SECONDS
 
 from . import indicators as ind
-from . import mtf
+from . import lesson, mtf
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
 from .ai import AIService, build_input, state_hash
@@ -228,7 +228,8 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         """Tendencia por temporalidad calculada SOLO con velas cerradas."""
         _check_sym_tf(symbol, "M5")
         per_tf = await engine.analysis(symbol, p)
-        return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf)})
+        return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf),
+                         "lessons": {tf: lesson.read(per_tf, tf) for tf in per_tf}})
 
     @app.get("/api/signals", dependencies=[Depends(auth)])
     def signals(symbol: str | None = None, scope: str = Query("active", pattern="^(active|history|all)$"),
