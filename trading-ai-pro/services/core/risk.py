@@ -40,6 +40,15 @@ class RiskSettings:
     extreme_vol_ratio: float = 2.5
     # True: mostrar oportunidades aunque el lote mínimo supere el riesgo (con advertencia). False: descartarlas.
     show_incompatible: bool = True
+    # opciones de estilo personal (desactivadas por defecto)
+    session_enabled: bool = False      # avisar fuera del horario elegido
+    session_start: str = "09:00"       # hora local (HH:MM)
+    session_end: str = "12:00"
+    utc_offset_hours: float = -3.0     # zona horaria local (Argentina = -3)
+    lock_rest_of_day: bool = False     # tras N pérdidas seguidas: bloquear hasta el día siguiente
+    fixed_tp_pips: float = 0.0         # 0 => off. Muestra un TP fijo adicional en pips
+    max_sl_pips: float = 0.0           # 0 => off. Descarta señales con SL más lejano
+    pip_size: float = 0.0              # 0 => auto (10 × tick_size del símbolo)
 
     def validate(self) -> list[str]:
         e = []
@@ -53,10 +62,44 @@ class RiskSettings:
             e.append("límites de pérdida/riesgo entre 0 y 20 %")
         if self.max_trades_per_day < 1 or self.max_consecutive_losses < 1 or self.cooldown_minutes < 0:
             e.append("límites de operaciones inválidos")
+        for t in (self.session_start, self.session_end):
+            if hhmm_minutes(t) is None:
+                e.append(f"hora inválida: {t} (use HH:MM)")
+        if not -12 <= self.utc_offset_hours <= 14:
+            e.append("utc_offset_hours entre -12 y 14")
+        if self.fixed_tp_pips < 0 or self.max_sl_pips < 0 or self.pip_size < 0:
+            e.append("pips no pueden ser negativos")
         return e
 
     def dict(self):
         return asdict(self)
+
+
+def hhmm_minutes(t: str) -> int | None:
+    try:
+        h, m = (int(x) for x in str(t).split(":"))
+    except ValueError:
+        return None
+    return h * 60 + m if 0 <= h <= 23 and 0 <= m <= 59 else None
+
+
+def in_session(settings: RiskSettings, now_ms: int) -> bool:
+    a, b = hhmm_minutes(settings.session_start), hhmm_minutes(settings.session_end)
+    if a is None or b is None:
+        return True
+    m = int((now_ms // 60_000 + settings.utc_offset_hours * 60) % 1440)
+    return a <= m < b if a <= b else (m >= a or m < b)
+
+
+def end_of_local_day(ms: int, utc_offset_hours: float) -> int:
+    off = int(utc_offset_hours * 3_600_000)
+    return (ms + off) // 86_400_000 * 86_400_000 + 86_400_000 - off - 1000
+
+
+def pip_value(settings: RiskSettings, spec: Spec | None) -> float | None:
+    if settings.pip_size > 0:
+        return settings.pip_size
+    return spec.tick_size * 10 if spec and spec.tick_size > 0 else None
 
 
 def _decimals(step: float) -> int:
@@ -184,16 +227,21 @@ def guard(settings: RiskSettings, capital: float, trades: list[dict], now_ms: in
     if capital > 0 and open_risk + new_risk_amount > settings.max_open_risk_pct / 100 * capital:
         blocks.append(f"Riesgo acumulado {open_risk + new_risk_amount:.2f} > {settings.max_open_risk_pct}% del capital")
     if streak >= settings.max_consecutive_losses and closed_sorted:
-        until = closed_sorted[-1]["closed_at"] + settings.cooldown_minutes * 60_000
+        last_close = closed_sorted[-1]["closed_at"]
+        until = (end_of_local_day(last_close, settings.utc_offset_hours) if settings.lock_rest_of_day
+                 else last_close + settings.cooldown_minutes * 60_000)
         if now_ms < until:
             lock_until = until
-            blocks.append(f"{streak} pérdidas consecutivas: descanso hasta "
-                          f"{datetime.fromtimestamp(until / 1000, timezone.utc):%H:%M} UTC")
+            blocks.append(f"{streak} pérdidas consecutivas: descanso hasta " + (
+                "mañana" if settings.lock_rest_of_day
+                else f"{datetime.fromtimestamp(until / 1000, timezone.utc):%H:%M} UTC"))
         else:
             warns.append(f"{streak} pérdidas consecutivas: revisar antes de operar")
     if blocks and lock_until is None and any("pérdida diaria" in b for b in blocks):
         lock_until = int(datetime.fromtimestamp(now_ms / 1000, timezone.utc)
                          .replace(hour=23, minute=59, second=59).timestamp() * 1000)
+    if settings.session_enabled and not in_session(settings, now_ms):
+        warns.append(f"Fuera de tu horario de operación ({settings.session_start}–{settings.session_end})")
     if settings.max_spread_points and spread_points is not None and spread_points > settings.max_spread_points:
         warns.append(f"Spread elevado: {spread_points:.0f} pts > {settings.max_spread_points:.0f}")
     if vol_ratio is not None and vol_ratio > settings.extreme_vol_ratio:
@@ -201,3 +249,38 @@ def guard(settings: RiskSettings, capital: float, trades: list[dict], now_ms: in
     return {"allowed": not blocks, "blocks": blocks, "warnings": warns, "lock_until": lock_until,
             "today": {"date": today, "pnl": round(pnl, 2), "trades": len(opened_today),
                       "consecutive_losses": streak, "open_risk": round(open_risk, 2), "open_trades": len(open_)}}
+
+
+def manage_hint(direction: str, entry: float, stop_loss: float, take_profit: float | None,
+                bid: float, ask: float) -> dict:
+    """Sugerencia educativa para una operación abierta (no modifica nada; el SL se mueve a mano en MT5).
+    R = distancia entrada→SL registrada. Se evalúa al precio de salida (BUY sale en BID, SELL en ASK)."""
+    sign = 1 if direction == "BUY" else -1
+    price = bid if direction == "BUY" else ask
+    R = abs(entry - stop_loss)
+    if R <= 0:
+        return {"r": None, "price": price, "level": "info", "text": "SL igual a la entrada: sin referencia de riesgo."}
+    r = sign * (price - entry) / R
+    out = {"r": round(r, 2), "price": price}
+    if sign * (price - stop_loss) <= 0:
+        return {**out, "level": "warn", "text": "El precio alcanzó tu SL: registrá el cierre real."}
+    if take_profit is not None:
+        to_tp = sign * (take_profit - price)
+        if to_tp <= 0:
+            return {**out, "level": "good", "text": "El precio alcanzó tu TP: registrá el cierre real."}
+        if to_tp <= 0.25 * abs(take_profit - entry):
+            lock = entry + 0.5 * (price - entry)
+            return {**out, "level": "good",
+                    "text": f"Muy cerca del TP ({to_tp:.2f} de distancia): considerá subir el SL a {lock:.2f} "
+                            f"para asegurar parte de la ganancia si el precio se da vuelta."}
+    if r >= 1.5:
+        lock = entry + sign * 0.5 * R
+        return {**out, "level": "good",
+                "text": f"Vas +{r:.1f}R: podés asegurar ganancia moviendo el SL a {lock:.2f} (+0,5R)."}
+    if r >= 1:
+        return {**out, "level": "good",
+                "text": f"Vas +{r:.1f}R: podés mover el SL a tu entrada ({entry:.2f}) y operar sin riesgo."}
+    if r <= -0.7:
+        return {**out, "level": "warn", "text": f"Cerca del SL ({r:.1f}R): no lo muevas en contra; la idea puede estar invalidándose."}
+    return {**out, "level": "info",
+            "text": f"En curso ({r:+.1f}R). Dejá trabajar la operación; a +1R podés pasar el SL a la entrada."}

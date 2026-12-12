@@ -198,3 +198,15 @@ details.card summary h3 { display: inline; }
 /* Leyenda de la vela bajo el cursor */
 .chart-legend { position: absolute; top: 6px; left: 8px; z-index: 3; font-size: 12px; font-variant-numeric: tabular-nums;
   color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+
+/* lectura del gráfico (aprendizaje) */
+.lesson { margin: 6px 0; padding-left: 0; list-style: none; }
+.lesson li { margin: 0 0 8px; padding-left: 8px; border-left: 3px solid var(--panel-2); }
+.lesson li.t-up { border-left-color: var(--up); }
+.lesson li.t-down { border-left-color: var(--down); }
+.lesson .l-title { font-weight: 600; }
+.lesson details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.lesson details p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.chk-inline { display: flex; align-items: center; gap: 6px; }
+.trade { flex-wrap: wrap; }
+.trade .hint { flex-basis: 100%; }

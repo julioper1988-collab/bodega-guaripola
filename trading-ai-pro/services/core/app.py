@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from services.mt5_gateway.timeframes import TIMEFRAME_SECONDS
 
 from . import indicators as ind
-from . import mtf
+from . import lesson, mtf, risk
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
 from .ai import AIService, build_input, state_hash
@@ -228,7 +228,8 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
         """Tendencia por temporalidad calculada SOLO con velas cerradas."""
         _check_sym_tf(symbol, "M5")
         per_tf = await engine.analysis(symbol, p)
-        return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf)})
+        return envelope({"symbol": symbol, "timeframes": per_tf, "summary": mtf.summarize(per_tf),
+                         "lessons": {tf: lesson.read(per_tf, tf) for tf in per_tf}})
 
     @app.get("/api/signals", dependencies=[Depends(auth)])
     def signals(symbol: str | None = None, scope: str = Query("active", pattern="^(active|history|all)$"),
@@ -280,7 +281,15 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
 
     @app.get("/api/trades", dependencies=[Depends(auth)])
     def trades():
-        return envelope({"trades": risk_svc.j.trades()})
+        ticks = {x["symbol"]: x.get("tick") for x in (getattr(source, "latest", None) or {}).get("symbols", [])}
+        out = []
+        for t in risk_svc.j.trades():
+            tk = ticks.get(t["symbol"])
+            if not t.get("closed_at") and tk:
+                t = {**t, "hint": risk.manage_hint(t["direction"], t["entry_price"], t["stop_loss"],
+                                                   t.get("take_profit"), tk["bid"], tk["ask"])}
+            out.append(t)
+        return envelope({"trades": out})
 
     @app.post("/api/trades", dependencies=[Depends(auth)])
     async def open_trade(body: TradeIn):

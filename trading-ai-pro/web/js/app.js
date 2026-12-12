@@ -173,6 +173,7 @@
       state.barTimes = cs.map((c) => c.time_utc);
       renderBarState();
       drawFib();
+      renderLesson();
     } catch (e) {
       if (e.message !== "401") showConn(`No se pudieron cargar velas: ${e.message}`);
     }
@@ -229,6 +230,7 @@
       state.analysis = res.data;
       renderAnalysis();
       drawFib();
+      renderLesson();
     } catch (e) { if (e.message !== "401") $("mtf-summary").textContent = `Error: ${e.message}`; }
   }
 
@@ -260,6 +262,36 @@
     }).flat();
     $("mtf-body").replaceChildren(...rows);
   }
+
+  // ---------- lectura del gráfico (modo aprendizaje) ----------
+  let lessonLines = [];
+  function renderLesson() {
+    const L = state.analysis?.lessons?.[state.tf];
+    $("lesson-tf").textContent = `(${state.tf})`;
+    $("lesson-steps").replaceChildren(...(L?.steps || []).map((st) => {
+      const li = el("li", st.tone ? `t-${st.tone}` : null);
+      const det = el("details"); det.append(el("summary", null, "¿Qué significa?"), el("p", null, st.learn));
+      li.append(el("div", "l-title", st.title), el("div", null, st.text), det);
+      return li;
+    }));
+    $("lesson-note").textContent = L ? L.note : "Calculando…";
+    drawLesson();
+  }
+  function drawLesson() {
+    lessonLines.forEach((l) => candles.removePriceLine(l)); lessonLines = [];
+    if (state.mkSeries !== candles) { state.mk = LWC.createSeriesMarkers ? LWC.createSeriesMarkers(candles, []) : null; state.mkSeries = candles; }
+    const r = state.analysis?.timeframes?.[state.tf];
+    const on = $("lesson-draw").checked && r;
+    state.mk?.setMarkers(on ? (r.last_pivots || []).filter((p) => p.label).map((p) => ({
+      time: p.time + TZ_SHIFT, position: p.kind === "high" ? "aboveBar" : "belowBar", shape: p.kind === "high" ? "arrowDown" : "arrowUp",
+      color: /HH|HL/.test(p.label) ? css("--up") : /LH|LL/.test(p.label) ? css("--down") : css("--muted"), text: p.label,
+    })) : []);
+    if (!on) return;
+    for (const [k, color, name] of [["support", css("--up"), "Soporte"], ["resistance", css("--down"), "Resistencia"]])
+      (r.levels?.[k] || []).forEach((x) => lessonLines.push(candles.createPriceLine({ price: x.price, color, lineWidth: 1, lineStyle: 3,
+        axisLabelVisible: true, title: `${name} (${x.touches})` })));
+  }
+  $("lesson-draw").onchange = drawLesson;
 
   // Cuenta regresiva hasta el cierre de la vela actual (velas alineadas a la hora del servidor)
   function renderBarTimer() {
@@ -522,6 +554,7 @@
      ["TP1", `${px(x.tp1)} · RR ${x.rr1}`], ["TP2", `${px(x.tp2)} · RR ${x.rr2}`], ["TP3", `${px(x.tp3)} · RR ${x.rr3}`],
      ["Invalidación", x.invalidation.desc], ["Vigencia", `${x.expiry_bars} velas ${x.timeframe} (hasta ${new Date(x.expires_at).toLocaleString()})`],
      ["Detectada", new Date(x.detected_at).toLocaleString()], ["Contexto", `${x.context.ctx_trend} · TF ${x.context.tf_trend}`],
+     ...(x.fixed_tp ? [["TP fijo", `${px(x.fixed_tp.price)} · ${x.fixed_tp.pips} pips (SL ${x.fixed_tp.sl_pips} pips · RR ${x.fixed_tp.rr})`]] : []),
      ["Lote sugerido", x.risk_calc?.incompatible
         ? `INCOMPATIBLE: lote mínimo ${x.risk_calc.min_lot} pierde ${money(x.risk_calc.min_lot_loss)} en SL (${x.risk_calc.min_lot_risk_pct}% del capital; su límite ${x.risk_calc.risk_pct}%)`
         : x.risk_calc ? `${x.risk_calc.lot} (pérdida en SL ${money(x.risk_calc.loss_at_sl)} = ${x.risk_calc.risk_pct_real}%)` : "no verificado"],
@@ -544,9 +577,26 @@
     b.replaceChildren(sec("Niveles"), lvl, sec("Motivos técnicos"), ul(x.reasons),
       sec("Condiciones de confirmación"), ul(x.confirm_conditions.map((c) => el("li", c.ok ? "up" : "down", `${c.ok ? "✔" : "✘"} ${c.cond}`))),
       sec("Puntuación (transparente)"), brk, el("p", "muted small", x.score_note),
-      sec("Advertencias"), ul(x.warnings), sec("Eventos"), ev, el("p"), show, document.createTextNode(" "), calcB,
+      sec("Advertencias"), ul(x.warnings),
+      ...lessonFor(x), sec("Eventos"), ev, el("p"), show, document.createTextNode(" "), calcB,
       document.createTextNode(" "), tradeB);
     $("sig-dialog").showModal();
+  }
+
+  // Explicación educativa de la señal: lectura del TF de la señal + por qué entra/sale donde entra/sale
+  function lessonFor(x) {
+    const L = state.analysis?.lessons?.[x.timeframe];
+    const buy = x.direction === "BUY";
+    const items = [
+      `Entrada: zona ${px(x.entry_low)}–${px(x.entry_high)}. Se entra al ${buy ? "ASK (compra)" : "BID (venta)"}.`,
+      `Stop Loss ${px(x.stop_loss)}: es el punto donde la idea queda invalidada (${x.invalidation.desc}). Nunca se mueve en contra.`,
+      `TP1 ${px(x.tp1)} (RR ${x.rr1}): por cada 1 que arriesgás, ganás ${x.rr1}. Con RR ≥ 1,5 no necesitás acertar siempre para ganar.`,
+      `Contexto ${x.context.ctx_trend}${x.counter_trend ? ": la señal va EN CONTRA del contexto (más riesgo)" : ": la señal va a favor del contexto"}.`,
+      ...(L?.steps || []).map((s) => `${s.title}: ${s.text}`),
+    ];
+    const det = el("details"); det.append(el("summary", "sub", "Aprender: cómo leer esta señal"));
+    const u = el("ul"); items.forEach((t) => u.append(el("li", null, t))); det.append(u);
+    return [det];
   }
 
   async function showOnChart(x) {
@@ -556,6 +606,7 @@
     add(x.entry_high, css("--accent"), `Entrada ${x.entry_side}`, 2); add(x.entry_low, css("--accent"), "", 2);
     add(x.stop_loss, css("--down"), `SL ${x.exit_side}`);
     [1, 2, 3].forEach((k) => add(x[`tp${k}`], css("--up"), `TP${k}`, 1));
+    if (x.fixed_tp) add(x.fixed_tp.price, css("--accent"), `TP fijo ${x.fixed_tp.pips}p`, 1);
     $("chart").scrollIntoView({ behavior: "smooth" });
   }
 
@@ -576,6 +627,12 @@
     ["cooldown_minutes", "Descanso (min)"], ["max_spread_points", "Spread máx. pts (0 = sin límite)"],
     ["extreme_vol_ratio", "Volatilidad extrema (× ATR medio)"],
     ["show_incompatible", "Mostrar señales aunque el lote mínimo supere mi riesgo", "bool"],
+    ["lock_rest_of_day", "Tras las pérdidas seguidas: bloquear hasta mañana", "bool"],
+    ["session_enabled", "Avisar fuera de mi horario de operación", "bool"],
+    ["session_start", "Horario desde (hora local)", "time"], ["session_end", "Horario hasta (hora local)", "time"],
+    ["utc_offset_hours", "Zona horaria (UTC, Argentina = -3)", "signed"],
+    ["fixed_tp_pips", "TP fijo en pips (0 = desactivado)"], ["max_sl_pips", "SL máximo en pips (0 = sin límite)"],
+    ["pip_size", "Tamaño del pip (0 = automático)"],
   ];
 
   async function loadRisk() {
@@ -602,7 +659,8 @@
       const l = el("label", type === "bool" ? "chk-l" : null);
       const i = el("input"); i.name = k;
       if (type === "bool") { i.type = "checkbox"; i.checked = !!st[k]; l.append(i, document.createTextNode(lbl)); }
-      else { i.type = "number"; i.step = "any"; i.min = "0"; i.value = st[k]; l.append(document.createTextNode(lbl), i); }
+      else if (type === "time") { i.type = "time"; i.value = st[k]; l.append(document.createTextNode(lbl), i); }
+      else { i.type = "number"; i.step = "any"; if (type !== "signed") i.min = "0"; i.value = st[k]; l.append(document.createTextNode(lbl), i); }
       return l;
     });
     const btn = el("button", null, "Guardar"); btn.type = "submit";
@@ -611,7 +669,7 @@
     f.onsubmit = async (e) => {
       e.preventDefault();
       const body = {};
-      SETTINGS_DEFS.forEach(([k, , type]) => { const i = f.elements[k]; body[k] = type === "bool" ? i.checked : Number(i.value); });
+      SETTINGS_DEFS.forEach(([k, , type]) => { const i = f.elements[k]; body[k] = type === "bool" ? i.checked : type === "time" ? i.value : Number(i.value); });
       try { await apiSend("PUT", "/api/risk/settings", body); msg.textContent = "Guardado."; msg.className = "small up"; loadRisk(); }
       catch (err) { msg.textContent = err.message; msg.className = "small down"; }
     };
@@ -691,6 +749,8 @@
           catch (err) { alert(err.message); }
         };
         r.append(b);
+        if (t.hint) r.append(el("div", `small hint ${t.hint.level === "good" ? "up" : t.hint.level === "warn" ? "down" : "muted"}`,
+          `💡 ${t.hint.text} (sugerencia: el SL se mueve a mano en MT5)`));
       }
       return r;
     });

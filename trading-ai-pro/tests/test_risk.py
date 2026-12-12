@@ -164,3 +164,47 @@ def test_engine_attaches_risk():
     assert sigs and all(sg["risk_calc"] for sg in sigs)
     ok = [sg for sg in sigs if not sg["risk_calc"].get("incompatible")]
     assert all(sg["risk_calc"]["lot"] >= 0.01 for sg in ok)
+
+
+def test_session_window_and_offset():
+    st = risk.RiskSettings(session_enabled=True, session_start="09:00", session_end="12:00", utc_offset_hours=-3)
+    # DAY = 08:00 UTC = 05:00 Argentina -> fuera de horario
+    g = risk.guard(st, 1000, [], DAY)
+    assert g["allowed"] and any("Fuera de tu horario" in w for w in g["warnings"])
+    g = risk.guard(st, 1000, [], DAY + 5 * 3_600_000)  # 10:00 Argentina
+    assert not any("horario" in w for w in g["warnings"])
+    assert risk.in_session(risk.RiskSettings(session_start="22:00", session_end="02:00", utc_offset_hours=0),
+                           DAY + 16 * 3_600_000)  # 00:00 UTC, ventana que cruza medianoche
+    assert risk.RiskSettings(session_start="25:00").validate()
+
+
+def test_lock_rest_of_day():
+    st = risk.RiskSettings(max_consecutive_losses=3, lock_rest_of_day=True, utc_offset_hours=-3,
+                           max_daily_loss_pct=20, max_trades_per_day=10)
+    trades = [T(-1, 50), T(-1, 30), T(-1, 10)]
+    g = risk.guard(st, 1000, trades, DAY + 6 * 3_600_000)  # 6 h después: el cooldown de 120 min no alcanza
+    assert not g["allowed"] and "mañana" in g["blocks"][0]
+    # se libera al empezar el día siguiente en hora local (03:00 UTC)
+    nxt = risk.end_of_local_day(DAY - 10 * 60_000, -3) + 1000
+    assert nxt % 86_400_000 == 3 * 3_600_000 and risk.guard(st, 1000, trades, nxt)["allowed"]
+
+
+def test_pip_value():
+    assert risk.pip_value(risk.RiskSettings(), BTC) == 0.1
+    assert risk.pip_value(risk.RiskSettings(pip_size=0.5), None) == 0.5
+
+
+def test_engine_fixed_tp_and_max_sl():
+    a = app()
+    tc = TestClient(a)
+    tc.put("/api/risk/settings", json={"fixed_tp_pips": 10, "pip_size": 1}, headers=H)
+    asyncio.run(a.state.engine.step())
+    sigs = list(a.state.manager.active.values())
+    assert sigs
+    for sg in sigs:
+        ft, sign = sg["fixed_tp"], 1 if sg["direction"] == "BUY" else -1
+        assert ft["pips"] == 10 and abs(ft["price"] - (sg["entry"] + sign * 10)) < 1e-6
+    b = app()
+    TestClient(b).put("/api/risk/settings", json={"max_sl_pips": 0.001, "pip_size": 1}, headers=H)
+    asyncio.run(b.state.engine.step())
+    assert not b.state.manager.active and any("SL" in r for d in b.state.engine.discarded for r in d["reasons"])

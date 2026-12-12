@@ -158,6 +158,17 @@ class Engine:
         if pl is None:
             return None
         filt = scoring.hard_filters(x, pl, self.sp.rr_min)
+        fixed_tp, st = None, rctx["settings"] if rctx else None
+        pip = risk.pip_value(st, rctx["spec"]) if st else None
+        if pip:
+            sl_pips = abs(pl["entry"] - pl["stop_loss"]) / pip
+            if st.max_sl_pips and sl_pips > st.max_sl_pips:
+                filt.append(f"SL {sl_pips:.0f} pips > máximo {st.max_sl_pips:g}")
+            if st.fixed_tp_pips:
+                sign = 1 if su.direction == "BUY" else -1
+                fixed_tp = {"price": round(pl["entry"] + sign * st.fixed_tp_pips * pip, 6), "pips": st.fixed_tp_pips,
+                            "sl_pips": round(sl_pips, 1), "pip_size": pip,
+                            "rr": round(st.fixed_tp_pips / sl_pips, 2) if sl_pips else None}
         risk_info = None
         if not filt and rctx and rctx["spec"] and rctx["capital"] > 0:
             rc = risk.calc(rctx["settings"], rctx["spec"], rctx["account"], su.direction, pl["entry"],
@@ -199,6 +210,9 @@ class Engine:
             warnings.append(f"LOTE INCOMPATIBLE con su capital: el lote mínimo {risk_info['min_lot']} pierde "
                             f"{risk_info['min_lot_loss']:.2f} en el SL ({risk_info['min_lot_risk_pct']:.1f}% del capital, "
                             f"límite {risk_info['risk_pct']}%). Solo informativa.")
+        if fixed_tp and fixed_tp["rr"] is not None and fixed_tp["rr"] < 1:
+            warnings.append(f"TP fijo {fixed_tp['pips']:g} pips vs SL {fixed_tp['sl_pips']:g} pips (RR {fixed_tp['rr']}): "
+                            f"necesitás acertar más del {100 / (1 + fixed_tp['rr']):.0f}% para no perder.")
         if risk_info is None:
             warnings.append("Lotaje no verificado: " + ("capital no definido" if rctx and rctx["capital"] <= 0
                                                        else "especificación/cuenta no disponible"))
@@ -224,6 +238,7 @@ class Engine:
             "expires_at": int((last["time_utc"] + secs * (exp_bars + 1)) * 1000),
             "cooldown_ms": exp_bars * secs * 1000, "near_dist": self.sp.near_atr * x.atr,
             "data_status_at_detection": data_status, "demo": bool(self.src.demo), "risk_calc": risk_info,
+            "fixed_tp": fixed_tp,
             "context": {"ctx_trend": x.ctx_trend, "tf_trend": x.tf_trend, "atr": round(x.atr, 6),
                         "spread": round(x.spread, 6), "mtf": per_tf_summary(per_tf)},
         }
