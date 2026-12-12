@@ -36,6 +36,7 @@ select, button, input {
 }
 button { cursor: pointer; }
 .btn-ghost { background: transparent; }
+a.btn-ghost { display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; min-height: 34px; text-decoration: none; }
 .tfs { display: flex; gap: 2px; background: var(--panel-2); border-radius: 6px; padding: 2px; }
 .tfs button { border: 0; background: transparent; padding: 4px 9px; min-height: 30px; color: var(--muted); }
 .tfs button.active { background: var(--accent); color: #fff; }

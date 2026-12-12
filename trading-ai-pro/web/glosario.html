@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glosario del gráfico</title>
+<meta name="claude:search" content="Glosario ilustrado para aprender a leer un gráfico de trading. Cada concepto (HH, HL, LH, LL, EQH, EQL, CHoCH, soportes, Fibonacci, EMA, RSI, MACD, ADX, ATR, SL, TP, RR, spread) tiene su explicación y un gráfico de velas animado que se puede reproducir. Fondo oscuro como una terminal de trading, velas verdes y rojas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#151b25;--line:#232c3a;--ink:#e7ebf2;--mut:#93a0b4;--up:#26a69a;--dn:#ef5350;--acc:#4c8dff;--liq:#e04fa8;--fib:#c9a227}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:6px}
+h3{font-size:22px}
+p{margin:6px 0}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:linear-gradient(180deg,#111827,#0d1117);padding-bottom:20px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;align-items:center}
+.hero p{color:var(--mut);max-width:52ch}
+nav{position:sticky;top:0;z-index:5;background:rgba(13,17,23,.94);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:6px;padding:8px max(5vw,16px);max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel);outline:none}
+section.band:nth-of-type(even){background:#0f141c}
+.lead{color:var(--mut);max-width:70ch;margin-bottom:20px}
+.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:22px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+.card .sig{font:700 34px/1 "IBM Plex Sans Condensed",sans-serif;color:var(--acc)}
+.card .name{font-weight:600;margin:4px 0 8px}
+.card .use{border-left:3px solid var(--acc);padding-left:10px;color:#cfd6e2}
+.card .sys{font-size:14px;color:var(--mut);margin-top:8px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;background:#0b0f15;border-radius:10px}
+.multi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.multi .cap{font-size:14px;color:var(--mut);margin:4px 2px 0}
+.chart{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+button.play{min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#1c2432;color:var(--ink);font:600 14px "IBM Plex Sans",sans-serif;cursor:pointer}
+button.play:focus-visible{outline:2px solid var(--acc)}
+table{border-collapse:collapse;width:100%;margin-top:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:14px}
+td b{color:var(--acc)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.steps span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:15px}
+.steps i{color:var(--mut);font-style:normal}
+.note{font-size:14px;color:var(--mut)}
+footer{color:var(--mut);font-size:14px}
+@media(max-width:820px){.hero,.card{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}}
+@media print{nav,button.play{display:none}body{background:#0d1117;-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{break-inside:avoid}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Cómo leer el gráfico</h1>
+      <p>Cada sigla y cada dato que aparece en Trading AI Pro, explicado con velas. Tocá <b>Reproducir</b> en cualquier gráfico para verlo formarse vela por vela.</p>
+      <p class="note">Los gráficos son ilustrativos (datos generados para explicar), no cotizaciones reales.</p>
+    </div>
+    <div class="chart" data-id="hero"></div>
+  </div>
+</header>
+<nav><div class="scroll">
+  <a href="#velas">Velas</a><a href="#estructura">Estructura</a><a href="#zonas">Zonas</a><a href="#indicadores">Indicadores</a>
+  <a href="#operacion">La operación</a><a href="#tiempo">Temporalidades</a><a href="#senales">Señales y estrategias</a>
+</div></nav>
+<main id="main"></main>
+<section class="band" id="senales"><div class="wrap">
+  <h2>Estados de una señal</h2>
+  <p class="lead">Una señal avanza por estos estados. Es hipotética: el sistema no envía órdenes.</p>
+  <div class="steps"><span>Vigilando</span><i>→</i><span>Acercándose a la entrada</span><i>→</i><span>Esperando cierre de vela o retesteo</span><i>→</i><span>Confirmación parcial</span><i>→</i><span>Confirmada</span><i>→</i><span>Entrada alcanzada</span><i>→</i><span class="up">TP1 · TP2 · TP3</span><i>o</i><span class="dn">SL alcanzado</span></div>
+  <p class="note" style="margin-top:10px">Antes de entrar puede quedar <b>Invalidada</b> (el precio rompió la idea) o <b>Expirada</b> (pasaron las velas de vigencia sin activarse).</p>
+  <h2 style="margin-top:34px">Estrategias del radar</h2>
+  <p class="lead">B = compras, S = ventas. Cada venta es el espejo de la compra del mismo número, salvo S9.</p>
+  <table class="stack"><thead><tr><th>Código</th><th>Nombre</th><th>Qué espera ver</th></tr></thead><tbody id="strat"></tbody></table>
+</div></section>
+<footer class="band"><div class="wrap">Material educativo. La puntuación de una señal mide confluencia técnica (0–100), no probabilidad de ganar. Nada de esto es una recomendación de inversión.</div></footer>
+
+<script>
+{
+// ---------- datos ----------
+const F = (lo, hi, lv, i0) => lv.map(([r, txt]) => ({ t: "hl", y: hi - r * (hi - lo), text: txt, c: "fib", i0, dash: 1 }));
+const SECTIONS = [
+ { id: "velas", title: "Las velas", lead: "Cada vela resume un período: 1 minuto en M1, 1 hora en H1. Es el alfabeto del gráfico.", cards: [
+  { sig: "Vela", name: "Apertura, cierre, máximo y mínimo", text: "Verde: cerró más arriba de lo que abrió (ganaron los compradores). Roja: cerró más abajo (ganaron los vendedores). El cuerpo va de la apertura al cierre; las mechas marcan hasta dónde llegó el precio.",
+    use: "Cuerpos grandes = decisión. Cuerpos chicos con mechas largas = duda o rechazo.",
+    chart: { candles: [{ o: 104, h: 105.5, l: 101, c: 102 }, { o: 102, h: 110, l: 100, c: 108 }, { o: 108, h: 109, l: 103, c: 104 }],
+      ann: [{ t: "note", i: 1, y: 110, text: "Máximo", side: "r" }, { t: "note", i: 1, y: 108, text: "Cierre", side: "r" }, { t: "note", i: 1, y: 102, text: "Apertura", side: "r" },
+            { t: "note", i: 1, y: 100, text: "Mínimo", side: "r" }, { t: "note", i: 1, y: 105, text: "Cuerpo", side: "l" }, { t: "note", i: 1, y: 109.2, text: "Mecha", side: "l" }] } },
+  { sig: "Rechazo", name: "Mecha larga", text: "El precio fue a una zona y lo echaron con fuerza, dejando una mecha larga. Mecha arriba = los vendedores defendieron; mecha abajo = los compradores.",
+    use: "Esa zona queda marcada: muchas veces el precio vuelve a buscarla. Es lo que mira el trader del video en H1.", sys: "En el sistema: paso «Rechazos (mechas)» de la Lectura del gráfico.",
+    chart: { pts: [[0, 100], [10, 106], [11, 106.2], [19, 101.5]], w: { 11: { wu: 3.4 } }, ann: [{ t: "zone", y1: 108.7, y2: 109.8, text: "zona rechazada", c: "dn", i0: 9 }, { t: "lbl", i: 11, at: "h", text: "mecha larga", c: "dn" }] } },
+ ]},
+ { id: "estructura", title: "Estructura", lead: "Un pivote es un punto donde el precio giró: un pico (máximo) o un valle (mínimo). Comparar cada pivote con el anterior dice quién manda.", cards: [
+  { sig: "HH · HL", name: "Higher High · Higher Low", text: "HH: máximo más alto que el anterior. HL: mínimo más alto que el anterior. Escalones que suben.",
+    use: "HH + HL = estructura alcista: buscar compras en los retrocesos (en los HL).",
+    chart: { pts: [[0, 100], [6, 106], [10, 103], [16, 110], [20, 107], [26, 114], [29, 112.5]], ann: [["HL", 10, "l"], ["HH", 16, "h"], ["HL", 20, "l"], ["HH", 26, "h"]].map(([t, i, at]) => ({ t: "lbl", i, at, text: t, c: "up" })) } },
+  { sig: "LH · LL", name: "Lower High · Lower Low", text: "LH: máximo más bajo que el anterior. LL: mínimo más bajo que el anterior. Escalones que bajan.",
+    use: "LH + LL = estructura bajista: buscar ventas en los rebotes (en los LH).",
+    chart: { pts: [[0, 114], [6, 108], [10, 111], [16, 104], [20, 107], [26, 100], [29, 101.5]], ann: [["LH", 10, "h"], ["LL", 16, "l"], ["LH", 20, "h"], ["LL", 26, "l"]].map(([t, i, at]) => ({ t: "lbl", i, at, text: t, c: "dn" })) } },
+  { sig: "EQH", name: "Equal High · techo doble", text: "Dos máximos casi iguales. Encima quedan acumuladas las órdenes stop de los vendedores: una zona de liquidez.",
+    use: "El precio suele ir a «barrer» esa liquidez antes de decidir. Si la rompe con fuerza, sigue subiendo; si la rechaza, puede caer.",
+    chart: { pts: [[0, 100], [7, 108], [12, 104], [18, 108], [25, 101]], ann: [{ t: "lbl", i: 7, at: "h", text: "H", c: "mut" }, { t: "lbl", i: 18, at: "h", text: "EQH", c: "liq" }, { t: "hl", y: 108.3, text: "liquidez", c: "liq", dash: 1, i0: 6 }] } },
+  { sig: "EQL", name: "Equal Low · piso doble", text: "Dos mínimos casi iguales. Debajo quedan los stops de los compradores: otra zona de liquidez.",
+    use: "Es el «piso de zona de liquidez» del video: el precio tiene que tocarlo o superarlo antes de analizar la entrada.",
+    chart: { pts: [[0, 108], [7, 100], [12, 104], [18, 100], [25, 107]], ann: [{ t: "lbl", i: 7, at: "l", text: "L", c: "mut" }, { t: "lbl", i: 18, at: "l", text: "EQL", c: "liq" }, { t: "hl", y: 99.7, text: "liquidez", c: "liq", dash: 1, i0: 6 }] } },
+  { sig: "Ruptura", name: "Romper el último pivote", text: "Una vela cierra por encima del último máximo (o por debajo del último mínimo). Confirma que la estructura sigue.",
+    use: "Importa el cierre, no la mecha: una mecha que pasa y vuelve es una falsa ruptura.", sys: "En el sistema: «Confirmación en M1» busca esta ruptura en M1.",
+    chart: { pts: [[0, 100], [7, 106], [12, 102.5], [18, 109], [22, 108]], ann: [{ t: "hl", y: 106.2, text: "último máximo", c: "mut", dash: 1, i0: 7 }, { t: "lbl", i: 16, at: "h", text: "ruptura", c: "up", snap: 0 }] } },
+  { sig: "CHoCH", name: "Cambio de carácter", text: "En una tendencia alcista, el precio rompe hacia abajo el último HL (o, en bajista, rompe hacia arriba el último LH).",
+    use: "Es la primera señal de que la tendencia puede darse vuelta. No es una entrada por sí sola: esperá retesteo o confirmación.",
+    chart: { pts: [[0, 100], [6, 106], [10, 103], [15, 109], [19, 106], [23, 101], [26, 102]], ann: [{ t: "lbl", i: 10, at: "l", text: "HL", c: "up" }, { t: "lbl", i: 15, at: "h", text: "HH", c: "up" }, { t: "hl", y: 103, text: "último HL", c: "mut", dash: 1, i0: 10 }, { t: "lbl", i: 22, at: "l", text: "CHoCH", c: "dn", snap: 0 }] } },
+  { sig: "Retesteo", name: "Volver a la zona rota", text: "Después de romper una resistencia, el precio vuelve a tocarla desde arriba. La vieja resistencia ahora funciona como soporte.",
+    use: "Entrada más segura que la ruptura: el SL va debajo de la zona y el riesgo es menor.",
+    chart: { pts: [[0, 100], [5, 104.5], [9, 101.5], [14, 104.6], [18, 108], [22, 104.8], [28, 111]], ann: [{ t: "zone", y1: 104.2, y2: 105, text: "zona rota", c: "acc", i0: 4 }, { t: "lbl", i: 22, at: "l", text: "retesteo", c: "up" }] } },
+ ]},
+ { id: "zonas", title: "Zonas", lead: "Precios donde el mercado ya reaccionó antes. Son los lugares donde se planifican entradas, SL y TP.", cards: [
+  { sig: "Soporte · Resistencia", name: "Pisos y techos", text: "Soporte: zona donde el precio rebotó hacia arriba. Resistencia: donde rebotó hacia abajo. El número entre paréntesis en el gráfico es la cantidad de toques.",
+    use: "Más toques = zona más importante. Entrar justo debajo de una resistencia (en compras) deja poco recorrido.",
+    chart: { pts: [[0, 101], [5, 106], [10, 100.6], [15, 105.8], [20, 100.8], [25, 105.6], [29, 103]], ann: [{ t: "zone", y1: 105.4, y2: 106.4, text: "Resistencia (3)", c: "dn" }, { t: "zone", y1: 100, y2: 101, text: "Soporte (3)", c: "up" }] } },
+  { sig: "Liquidez", name: "Barrida de stops", text: "Bajo un piso doble se juntan los stops. El precio perfora la zona con una mecha, activa esos stops y vuelve a subir.",
+    use: "Por eso conviene no poner el SL justo debajo del piso obvio, y esperar la barrida antes de entrar.",
+    chart: { pts: [[0, 106], [6, 101], [10, 104], [16, 101], [19, 103], [21, 101.2], [27, 107]], w: { 21: { wd: 2.4 } }, ann: [{ t: "hl", y: 100.8, text: "piso (EQL)", c: "liq", dash: 1, i0: 5 }, { t: "lbl", i: 21, at: "l", text: "barrida", c: "liq" }] } },
+  { sig: "Fibonacci", name: "Retroceso 0.382 · 0.5 · 0.618", text: "Después de un impulso, el precio suele retroceder una parte antes de seguir. Se mide del mínimo al máximo del impulso.",
+    use: "La zona 0.382–0.618 es donde muchos buscan entrar a favor del impulso. Más allá de 0.786 el impulso pierde fuerza.",
+    chart: { pts: [[0, 100], [12, 110], [18, 103.9], [28, 112]], ann: F(100, 110, [[0.382, "0.382"], [0.5, "0.5"], [0.618, "0.618"]], 11).concat([{ t: "lbl", i: 18, at: "l", text: "rebote en 0.618", c: "up" }]) } },
+  { sig: "Ext 1.272 · 1.618", name: "Extensiones de Fibonacci", text: "Proyectan hasta dónde podría llegar el impulso siguiente, medido con el mismo impulso anterior.",
+    use: "Se usan como objetivos (TP2 o TP3) en lugar de inventar un precio.",
+    chart: { pts: [[0, 100], [10, 108], [15, 104], [27, 113]], ann: F(100, 108, [[-0.272, "ext 1.272"], [-0.618, "ext 1.618"]], 9).concat([{ t: "hl", y: 108, text: "máx. impulso", c: "mut", dash: 1, i0: 9 }]) } },
+ ]},
+ { id: "indicadores", title: "Indicadores", lead: "Cálculos sobre el precio. Ayudan a medir tendencia, fuerza y momento; ninguno sirve solo.", cards: [
+  { sig: "EMA 9 · 20 · 50 · 200", name: "Medias móviles exponenciales", text: "El precio promedio de las últimas N velas, dando más peso a las recientes. La EMA 200 marca la tendencia de fondo.",
+    use: "Precio sobre las EMAs y EMAs ordenadas 9 > 20 > 50 = alcista. EMAs entrelazadas = sin dirección. La EMA 20 suele servir de apoyo en los retrocesos.",
+    chart: { pts: [[0, 100], [15, 104], [25, 102.5], [40, 109], [48, 107.5], [60, 113]], ema: [9, 20, 50] } },
+  { sig: "Cruce 9/20", name: "Cruce de medias", text: "La EMA 9 (rápida) cruza a la EMA 20 (lenta). Hacia arriba = el impulso cambia a comprador; hacia abajo = vendedor.",
+    use: "Funciona mejor a favor de la tendencia mayor. En rango da muchas señales falsas.",
+    chart: { pts: [[0, 108], [14, 102], [20, 101.5], [34, 108], [40, 109]], ema: [9, 20], ann: [{ t: "lbl", i: 22, at: "l", text: "cruce alcista", c: "up", snap: 0 }] } },
+  { sig: "RSI", name: "Índice de fuerza relativa (0–100)", text: "Compara la fuerza de las subidas con la de las bajadas recientes.",
+    use: "Más de 70 = sobrecompra; menos de 30 = sobreventa; sobre 50 empujan los compradores. En tendencias fuertes puede quedarse arriba de 70 mucho tiempo: no es una señal de venta sola.",
+    chart: { pts: [[0, 104], [10, 99], [16, 101], [26, 110], [30, 109], [40, 104]], sub: "rsi", rsiN: 7 } },
+  { sig: "Divergencia", name: "Precio y RSI no coinciden", text: "El precio hace un máximo más alto, pero el RSI hace un máximo más bajo: el impulso se está agotando.",
+    use: "Anticipa giros. Se confirma con una ruptura de estructura (CHoCH).", sys: "En el sistema: estrategias B7 y S7.",
+    chart: { pts: [[0, 100], [8, 108], [14, 105], [22, 109.2], [30, 103]], sub: "rsi", rsiN: 6, ann: [{ t: "seg", i1: 8, i2: 22, on: "price", at: "h", c: "up" }, { t: "seg", i1: 8, i2: 22, on: "sub", c: "dn" }, { t: "lbl", i: 22, at: "h", text: "HH en precio", c: "up" }] } },
+  { sig: "MACD", name: "MACD · Señal · Histograma", text: "Diferencia entre dos EMAs (12 y 26) y su promedio (señal). El histograma es la distancia entre ambas.",
+    use: "MACD sobre la señal y histograma verde = impulso alcista. Histograma que se achica = el impulso se frena.",
+    chart: { pts: [[0, 104], [20, 100], [45, 110], [70, 103]], sub: "macd" } },
+  { sig: "ADX · +DI · −DI", name: "Fuerza de la tendencia", text: "El ADX mide la fuerza, no la dirección. +DI es la presión compradora y −DI la vendedora.",
+    use: "ADX menor a 20 = rango (rebotes entre zonas). Mayor a 25 = tendencia con fuerza (seguir la dirección del DI que domina).",
+    chart: { pts: [[0, 103], [6, 105], [12, 102], [18, 104.5], [24, 102.5], [30, 104], [50, 114]], sub: "adx", ann: [{ t: "lbl", i: 18, at: "h", text: "rango", c: "mut", snap: 0 }, { t: "lbl", i: 44, at: "h", text: "tendencia", c: "up", snap: 0 }] } },
+  { sig: "ATR", name: "Rango verdadero promedio", text: "Cuánto se mueve una vela en promedio. Mide la volatilidad en unidades de precio.",
+    use: "El sistema mide distancias en ATR («a 0.8 ATR»). Un SL a menos de 0.5 ATR suele saltar por ruido.",
+    chart: { pts: [[0, 100], [20, 102], [26, 98], [32, 106], [38, 100], [44, 105]], vol: { from: 22, k: 3 }, sub: "atr", ann: [{ t: "lbl", i: 10, at: "h", text: "calma", c: "mut", snap: 0 }, { t: "lbl", i: 32, at: "h", text: "volatilidad", c: "dn", snap: 0 }] } },
+  { sig: "BB", name: "Bandas de Bollinger", text: "Una media de 20 velas con bandas a 2 desviaciones. Se abren con volatilidad y se cierran en calma.",
+    use: "Tocar una banda es un extremo relativo, no una señal sola. Bandas muy cerradas suelen anticipar un movimiento fuerte.",
+    chart: { pts: [[0, 102], [25, 103], [32, 109], [40, 107]], vol: { from: 26, k: 2.5 }, bb: 1 } },
+  { sig: "VWAP", name: "Precio promedio por volumen", text: "Promedio del precio del día ponderado por volumen. En MT5 se aproxima con volumen de ticks.",
+    use: "Referencia del precio «justo» del día: arriba presionan compradores, abajo vendedores.",
+    chart: { pts: [[0, 100], [12, 104], [20, 102], [34, 107]], vwap: 1 } },
+  { sig: "Vol. ticks", name: "Volumen de ticks", text: "Cantidad de cambios de precio en la vela. MT5 no informa el volumen real de forex y oro.",
+    use: "Volumen alto en una ruptura le da más credibilidad; ruptura con volumen bajo, más sospecha.",
+    chart: { pts: [[0, 101], [20, 103], [24, 108], [34, 109]], vol: { from: 21, k: 2.5 }, sub: "vol" } },
+ ]},
+ { id: "operacion", title: "La operación", lead: "Cómo se arma y se maneja una entrada.", cards: [
+  { sig: "Entrada · SL · TP", name: "El plan antes de entrar", text: "Entrada: dónde se entra. SL (Stop Loss): donde la idea queda invalidada y se corta la pérdida. TP1 · TP2 · TP3: objetivos, cada uno más lejos.",
+    use: "R = distancia de la entrada al SL (lo que arriesgás). RR = ganancia ÷ riesgo: con RR 2 ganás 2 por cada 1 arriesgado, y alcanza con acertar 1 de cada 3 para no perder.",
+    chart: { pts: [[0, 100], [8, 104], [12, 102.2], [24, 108.5]], ann: [{ t: "zone", y1: 100.9, y2: 102.2, text: "riesgo 1R", c: "dn", i0: 12 }, { t: "zone", y1: 102.2, y2: 106.1, text: "", c: "up", i0: 12 },
+      { t: "hl", y: 102.2, text: "Entrada", c: "acc", i0: 12 }, { t: "hl", y: 100.9, text: "SL", c: "dn", i0: 12 }, { t: "hl", y: 103.5, text: "TP1 · 1R", c: "up", i0: 12, dash: 1 }, { t: "hl", y: 104.8, text: "TP2 · 2R", c: "up", i0: 12, dash: 1 }, { t: "hl", y: 106.1, text: "TP3 · 3R", c: "up", i0: 12, dash: 1 }] } },
+  { sig: "Break-even", name: "Proteger la ganancia", text: "Cuando el precio avanza a favor, el SL se mueve: primero a la entrada (break-even, ya no podés perder), después más arriba para asegurar.",
+    use: "Regla del sistema: en +1R, SL a la entrada; en +1.5R, SL a +0.5R; muy cerca del TP, subir el SL. Nunca se mueve en contra.", sys: "En el sistema: sugerencias de la lista de operaciones registradas.",
+    chart: { pts: [[0, 102], [4, 101.8], [12, 104.8], [16, 104], [22, 106.5]], ann: [{ t: "hl", y: 100.8, text: "SL inicial", c: "dn", i0: 2, dash: 1 }, { t: "hl", y: 102, text: "SL a entrada", c: "acc", i0: 9 }, { t: "hl", y: 102.6, text: "SL +0.5R", c: "up", i0: 13 }] } },
+  { sig: "BID · ASK · Spread", name: "Los dos precios", text: "BID: precio al que vendés. ASK: precio al que comprás (siempre un poco más alto). Spread: la diferencia, el costo de entrar.",
+    use: "Las velas se dibujan con el BID. Una compra entra en ASK y sale en BID: arranca perdiendo el spread. Por eso el sistema suma el spread a la distancia del SL.",
+    chart: { pts: [[0, 102.6], [10, 103.1], [18, 103.5]], ann: [{ t: "hl", y: 104.15, text: "ASK", c: "acc" }, { t: "hl", y: 103.6, text: "BID", c: "dn" }, { t: "zone", y1: 103.6, y2: 104.15, text: "spread", c: "mut", i0: 14 }] } },
+ ]},
+ { id: "tiempo", title: "Temporalidades y tendencia", lead: "M1, M5, M15, M30 = velas de 1, 5, 15 y 30 minutos. H1, H4 = 1 y 4 horas. D1 = un día.", cards: [
+  { sig: "De arriba hacia abajo", name: "H1 → M5 → M1", text: "La temporalidad grande da la dirección, la media marca la zona y la chica da el gatillo.",
+    use: "Así opera el trader del video: rechazo en H1, zona de liquidez en M5 y confirmación en M1 antes de vender.",
+    multi: [{ cap: "H1: dirección (rechazo arriba)", pts: [[0, 100], [8, 106], [9, 106.2], [14, 103]], w: { 9: { wu: 2.6 } } },
+            { cap: "M5: zona (piso de liquidez)", pts: [[0, 106], [6, 103], [10, 104.5], [16, 103], [19, 104]], ann: [{ t: "hl", y: 102.9, text: "piso", c: "liq", dash: 1 }] },
+            { cap: "M1: gatillo (rompe el piso)", pts: [[0, 104], [8, 103.4], [12, 103.8], [18, 101.5]], ann: [{ t: "hl", y: 103.1, text: "", c: "liq", dash: 1 }, { t: "lbl", i: 15, at: "l", text: "entrada", c: "dn", snap: 0 }] }] },
+  { sig: "Tendencias", name: "Cómo la clasifica el sistema", text: "ALCISTA y BAJISTA necesitan precio y EMAs ordenadas, estructura a favor y ADX con fuerza. LATERAL: sin fuerza y EMAs planas.",
+    use: "TRANSICIÓN: no cumple todo; entre paréntesis indica hacia dónde se inclina. Es momento de cautela.",
+    multi: [{ cap: "ALCISTA", pts: [[0, 100], [6, 104], [9, 102.5], [15, 107], [18, 105.5], [24, 110]] }, { cap: "BAJISTA", pts: [[0, 110], [6, 106], [9, 107.5], [15, 103], [18, 104.5], [24, 100]] },
+            { cap: "LATERAL", pts: [[0, 103], [5, 106], [10, 101], [15, 105.8], [20, 101.2], [24, 104]] }, { cap: "TRANSICIÓN", pts: [[0, 100], [8, 107], [13, 104], [17, 107.2], [24, 103]] }] },
+ ]},
+];
+const STRATS = [
+ ["B1", "Compra en soporte", "El precio llega a un soporte y muestra rechazo o confirmación."], ["B2", "Compra por ruptura de resistencia", "Cierre fuerte por encima de una resistencia."],
+ ["B3", "Compra tras retesteo", "Rompe una resistencia, vuelve a tocarla desde arriba y rebota."], ["B4", "Compra por cruce alcista EMA 9/20", "La EMA 9 cruza sobre la EMA 20, mejor a favor de la tendencia."],
+ ["B5", "Compra en retroceso a EMA", "En tendencia alcista, el precio retrocede a la EMA y rebota."], ["B6", "Compra por reversión alcista (CHoCH)", "En bajista, rompe el último LH: posible giro."],
+ ["B7", "Compra por divergencia alcista", "El precio hace un LL pero el RSI hace un mínimo más alto."], ["B8", "Compra en piso de rango", "Con ADX bajo (rango), compra cerca del piso."],
+ ["B9", "Compra en retroceso Fibonacci profundo", "Retroceso profundo del impulso alcista y rebote."],
+ ["S1", "Venta en resistencia", "El precio llega a una resistencia y muestra rechazo."], ["S2", "Venta por ruptura de soporte", "Cierre fuerte por debajo de un soporte."],
+ ["S3", "Venta tras retesteo", "Rompe un soporte, vuelve a tocarlo desde abajo y cae."], ["S4", "Venta por cruce bajista EMA 9/20", "La EMA 9 cruza bajo la EMA 20."],
+ ["S5", "Venta en retroceso a EMA", "En tendencia bajista, rebote a la EMA y caída."], ["S6", "Venta por reversión bajista (CHoCH)", "En alcista, rompe el último HL: posible giro."],
+ ["S7", "Venta por divergencia bajista", "El precio hace un HH pero el RSI hace un máximo más bajo."], ["S8", "Venta en techo de rango", "Con ADX bajo, venta cerca del techo."],
+ ["S9", "Venta tras falsa ruptura alcista", "Rompe una resistencia pero vuelve a cerrar debajo: trampa para compradores."],
+];
+const ACCOUNT = [["Punto", "Mínimo movimiento de precio del símbolo."], ["Pip", "Unidad para medir movimientos. En el oro, el trader del video usa 1 pip = 1 USD de precio; el sistema permite fijarlo en Ajustes."],
+ ["Lote", "Tamaño de la operación. 0,01 es el mínimo habitual. Más lote = más ganancia o pérdida por cada punto."], ["Equity", "Saldo más (o menos) el resultado de las operaciones abiertas."],
+ ["Margen", "Dinero que el broker retiene mientras la operación está abierta."], ["Apalancamiento", "Cuánto más grande que tu saldo puede ser la operación. No cambia el riesgo si el lote se calcula bien."],
+ ["Lote mín. = X%", "Cuánto de tu capital arriesga el lote más chico con ese SL. Si supera tu % de riesgo, la señal se marca como incompatible."],
+ ["Puntuación 0–100", "Cuántas condiciones técnicas coinciden (confluencia). No es probabilidad de ganar."], ["Contratendencia", "La señal va contra la tendencia mayor: más riesgo; su puntuación se multiplica por 0,8."],
+ ["Offset servidor", "Diferencia horaria entre el servidor de MT5 y UTC."], ["Edad último tick", "Hace cuánto llegó el último precio. Si crece mucho, los datos están desconectados."],
+ ["DEMO", "Datos ficticios generados localmente para probar la interfaz."]];
+
+// ---------- render del contenido ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const specs = { hero: { pts: [[0, 100], [5, 105], [8, 102.5], [13, 108], [16, 105.5], [21, 111], [24, 108.5], [28, 111.1], [32, 107.4], [35, 104.5], [38, 106.6], [45, 101]], w: { 28: { wu: 1.6 } }, H: 320,
+  ann: [["HL", 8, "l", "up"], ["HH", 13, "h", "up"], ["HL", 16, "l", "up"], ["HH", 21, "h", "up"], ["HL", 24, "l", "up"], ["EQH", 28, "h", "liq"], ["LL", 35, "l", "dn"], ["LH", 38, "h", "dn"], ["LL", 45, "l", "dn"]].map(([t, i, at, c]) => ({ t: "lbl", i, at, text: t, c }))
+   .concat([{ t: "hl", y: 111.3, text: "liquidez", c: "liq", dash: 1, i0: 20, show: 28 }, { t: "hl", y: 108.5, text: "último HL", c: "mut", dash: 1, i0: 24, show: 30 }, { t: "lbl", i: 31, at: "l", text: "CHoCH", c: "dn", snap: 0, dy: 26 }]) } };
+let html = "";
+SECTIONS.forEach((s) => {
+  html += `<section class="band" id="${s.id}"><div class="wrap"><h2>${esc(s.title)}</h2><p class="lead">${esc(s.lead)}</p>`;
+  s.cards.forEach((c, k) => {
+    const id = `${s.id}-${k}`;
+    let ch;
+    if (c.multi) { ch = `<div class="multi">${c.multi.map((m, j) => { specs[`${id}-${j}`] = { ...m, H: 170 }; return `<div><div class="chart" data-id="${id}-${j}"></div><p class="cap">${esc(m.cap)}</p></div>`; }).join("")}</div>`; }
+    else { specs[id] = c.chart; ch = `<div class="chart" data-id="${id}"></div>`; }
+    html += `<article class="card"><div><div class="sig">${esc(c.sig)}</div><div class="name">${esc(c.name)}</div><p>${esc(c.text)}</p><p class="use">${esc(c.use)}</p>${c.sys ? `<p class="sys">${esc(c.sys)}</p>` : ""}</div>${ch}</article>`;
+  });
+  if (s.id === "operacion") html += `<h3 style="margin-top:30px">Cuenta y datos de la pantalla</h3><table class="stack"><thead><tr><th>Dato</th><th>Qué es</th></tr></thead><tbody>${ACCOUNT.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join("")}</tbody></table>`;
+  html += `</div></section>`;
+});
+document.getElementById("main").innerHTML = html;
+document.getElementById("strat").innerHTML = STRATS.map(([a, b, c]) => `<tr><td><b class="${a[0] === "B" ? "up" : "dn"}">${a}</b></td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("");
+
+// ---------- datos de velas ----------
+const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7);
+function gen(sp, id) {
+  if (sp.candles) return sp.candles.map((c) => ({ ...c, v: 1 }));
+  const r = rng(hash(id)), pts = sp.pts, n = pts[pts.length - 1][0] + 1, out = [];
+  const path = (i) => { for (let k = 1; k < pts.length; k++) if (i <= pts[k][0]) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k]; return y0 + (y1 - y0) * (i - x0) / (x1 - x0); } return pts[pts.length - 1][1]; };
+  let prev = path(0);
+  for (let i = 0; i < n; i++) {
+    const m = sp.vol && i >= sp.vol.from ? sp.vol.k : 1, a = 0.32 * m;
+    const c = path(i) + (r() - 0.5) * a * 1.6, o = prev;
+    let h = Math.max(o, c) + r() * a, l = Math.min(o, c) - r() * a;
+    const w = sp.w?.[i]; if (w?.wu) h += w.wu; if (w?.wd) l -= w.wd;
+    out.push({ o, h, l, c, v: (60 + r() * 60) * m * (0.6 + Math.abs(c - o)) });
+    prev = c;
+  }
+  return out;
+}
+const ema = (a, n) => { const k = 2 / (n + 1), o = []; a.forEach((v, i) => o.push(i ? v * k + o[i - 1] * (1 - k) : v)); return o; };
+function rsi(c, n) { const o = Array(c.length).fill(null); let g = 0, l = 0; for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+  if (i <= n) { g += up / n; l += dn / n; if (i === n) o[i] = 100 - 100 / (1 + g / (l || 1e-9)); } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; o[i] = 100 - 100 / (1 + g / (l || 1e-9)); } } return o; }
+const tr = (cs) => cs.map((x, i) => i ? Math.max(x.h - x.l, Math.abs(x.h - cs[i - 1].c), Math.abs(x.l - cs[i - 1].c)) : x.h - x.l);
+const sma = (a, n) => a.map((_, i) => i < n - 1 ? null : a.slice(i - n + 1, i + 1).reduce((s, v) => s + v, 0) / n);
+function adx(cs, n) { const t = tr(cs), pd = [0], nd = [0]; for (let i = 1; i < cs.length; i++) { const u = cs[i].h - cs[i - 1].h, d = cs[i - 1].l - cs[i].l; pd.push(u > d && u > 0 ? u : 0); nd.push(d > u && d > 0 ? d : 0); }
+  const wl = (a) => { const o = []; a.forEach((v, i) => o.push(i < n ? (i ? o[i - 1] : 0) + v : o[i - 1] - o[i - 1] / n + v)); return o; };
+  const T = wl(t), P = wl(pd), N = wl(nd), pdi = P.map((v, i) => i < n ? null : 100 * v / T[i]), ndi = N.map((v, i) => i < n ? null : 100 * v / T[i]);
+  const dx = pdi.map((p, i) => p == null ? null : 100 * Math.abs(p - ndi[i]) / ((p + ndi[i]) || 1)); const ax = []; let s = null;
+  dx.forEach((v, i) => { if (v == null) { ax.push(null); return; } s = s == null ? v : (s * (n - 1) + v) / n; ax.push(i < 2 * n ? null : s); }); return { adx: ax, pdi, ndi }; }
+
+const COL = { up: "var(--up)", dn: "var(--dn)", acc: "var(--acc)", liq: "var(--liq)", fib: "var(--fib)", mut: "var(--mut)" };
+const LINE = { 9: "#4c8dff", 20: "#ffb74d", 50: "#ce93d8" };
+const state = {};
+function prep(id) {
+  const sp = specs[id], cs = gen(sp, id), cl = cs.map((x) => x.c), ov = [];
+  (sp.ema || []).forEach((n) => ov.push({ d: ema(cl, n), c: LINE[n], t: `EMA ${n}` }));
+  if (sp.bb) { const m = sma(cl, 20), sd = cl.map((_, i) => i < 19 ? null : Math.sqrt(cl.slice(i - 19, i + 1).reduce((s, v) => s + (v - m[i]) ** 2, 0) / 20));
+    ov.push({ d: m, c: "#8aa4c8", t: "media 20" }, { d: m.map((v, i) => v == null ? null : v + 2 * sd[i]), c: "#5b7aa6" }, { d: m.map((v, i) => v == null ? null : v - 2 * sd[i]), c: "#5b7aa6" }); }
+  if (sp.vwap) { let pv = 0, vv = 0; ov.push({ d: cs.map((x) => { pv += (x.h + x.l + x.c) / 3 * x.v; vv += x.v; return pv / vv; }), c: "#ffb74d", t: "VWAP" }); }
+  let sub = null;
+  if (sp.sub === "rsi") sub = { lines: [{ d: rsi(cl, sp.rsiN || 14), c: "#b39ddb" }], lv: [70, 30], min: 0, max: 100, t: "RSI" };
+  if (sp.sub === "macd") { const m = ema(cl, 12).map((v, i) => v - ema(cl, 26)[i]), s = ema(m, 9); sub = { lines: [{ d: m, c: "#4c8dff" }, { d: s, c: "#ffb74d" }], hist: m.map((v, i) => v - s[i]), lv: [0], t: "MACD · señal · hist" }; }
+  if (sp.sub === "adx") { const a = adx(cs, 7); sub = { lines: [{ d: a.adx, c: "#e7ebf2" }, { d: a.pdi, c: "var(--up)" }, { d: a.ndi, c: "var(--dn)" }], lv: [20, 25], min: 0, t: "ADX (blanco) · +DI · −DI" }; }
+  if (sp.sub === "atr") sub = { lines: [{ d: sma(tr(cs), 7), c: "#ffb74d" }], t: "ATR" };
+  if (sp.sub === "vol") sub = { hist: cs.map((x) => x.v), col: cs.map((x) => x.c >= x.o ? "var(--up)" : "var(--dn)"), min: 0, t: "vol. ticks" };
+  state[id] = { sp, cs, ov, sub, k: cs.length };
+}
+const NS = "http://www.w3.org/2000/svg";
+function draw(id) {
+  const st = state[id], { sp, cs, ov, sub } = st, box = document.querySelector(`.chart[data-id="${id}"]`), W = Math.max(box.clientWidth, 200);
+  const n = cs.length, k = st.k, PH = (sp.H || 230) - (sub ? 0 : 0), SH = sub ? 92 : 0, H = PH + SH, pr = W < 500 ? 86 : 118, pl = 8, top = 14, bot = PH - 14;
+  const ys = cs.flatMap((x) => [x.h, x.l]).concat((sp.ann || []).flatMap((a) => [a.y, a.y1, a.y2].filter((v) => v != null)));
+  ov.forEach((o) => o.d.forEach((v) => v != null && ys.push(v)));
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const step = (W - pl - pr) / n, X = (i) => pl + (i + 0.5) * step, Y = (v) => top + (hi - v) / (hi - lo) * (bot - top), cw = Math.min(46, Math.max(2, step * 0.62));
+  let s = `<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">`;
+  for (let g = 1; g < 4; g++) s += `<line x1="0" x2="${W}" y1="${top + g * (bot - top) / 4}" y2="${top + g * (bot - top) / 4}" stroke="#1b2330"/>`;
+  const vis = (a) => (a.show ?? a.i ?? a.i2 ?? a.i0 ?? 0) < k;
+  (sp.ann || []).filter((a) => a.t === "zone" && vis(a)).forEach((a) => { const x0 = a.i0 != null ? X(a.i0) - step / 2 : pl, y1 = Y(Math.max(a.y1, a.y2)), y2 = Y(Math.min(a.y1, a.y2));
+    s += `<rect x="${x0}" y="${y1}" width="${W - pr - x0}" height="${y2 - y1}" fill="${COL[a.c]}" opacity=".16"/>`;
+    if (a.text) s += `<text x="${x0 + 6}" y="${y1 + 15}" fill="${COL[a.c]}" font-size="13" font-weight="600">${esc(a.text)}</text>`; });
+  ov.forEach((o) => { const p = o.d.map((v, i) => v == null || i >= k ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean); if (p.length > 1) s += `<polyline points="${p.join(" ")}" fill="none" stroke="${o.c}" stroke-width="1.8"/>`; });
+  cs.slice(0, k).forEach((x, i) => { const c = x.c >= x.o ? "var(--up)" : "var(--dn)", yb = Y(Math.max(x.o, x.c)), hb = Math.max(1.5, Y(Math.min(x.o, x.c)) - yb);
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(x.h)}" y2="${Y(x.l)}" stroke="${c}" stroke-width="${cw > 20 ? 2.5 : 1.3}"/><rect x="${X(i) - cw / 2}" y="${yb}" width="${cw}" height="${hb}" fill="${c}"/>`; });
+  const lab = (x, y, t, c, anchor = "middle") => `<text x="${x}" y="${y}" fill="${c}" font-size="13" font-weight="700" text-anchor="${anchor}" stroke="#0b0f15" stroke-width="4" paint-order="stroke">${esc(t)}</text>`;
+  (sp.ann || []).filter(vis).forEach((a) => {
+    const c = COL[a.c] || "var(--ink)";
+    if (a.t === "hl") { const x0 = a.i0 != null ? X(a.i0) - step / 2 : pl, y = Y(a.y); s += `<line x1="${x0}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="1.6" ${a.dash ? 'stroke-dasharray="5 4"' : ""}/>`;
+      if (a.text) s += lab(W - pr + 4, y + 4, a.text, c, "start"); }
+    if (a.t === "lbl") { let i = a.i; if (a.snap !== 0) { for (let j = Math.max(0, a.i - 2); j <= Math.min(n - 1, a.i + 2); j++) if (a.at === "h" ? cs[j].h > cs[i].h : cs[j].l < cs[i].l) i = j; }
+      const y = a.at === "h" ? Y(cs[i].h) - 8 : Y(cs[i].l) + 18 + (a.dy || 0); s += lab(X(i), y, a.text, c); }
+    if (a.t === "note") { const x = X(a.i), y = Y(a.y), d = a.side === "r" ? 1 : -1, x1 = x + d * (cw / 2 + 6), x2 = x + d * (cw / 2 + 34);
+      s += `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="var(--mut)"/>` + lab(x2 + d * 4, y + 4, a.text, "var(--ink)", d > 0 ? "start" : "end"); }
+    if (a.t === "seg" && a.on === "price") { const p = (i) => { let j = i; for (let q = Math.max(0, i - 2); q <= Math.min(n - 1, i + 2); q++) if (cs[q].h > cs[j].h) j = q; return j; }, i1 = p(a.i1), i2 = p(a.i2);
+      s += `<line x1="${X(i1)}" x2="${X(i2)}" y1="${Y(cs[i1].h) - 3}" y2="${Y(cs[i2].h) - 3}" stroke="${c}" stroke-width="2.2"/>`; }
+  });
+  if (sub) {
+    const t0 = PH + 6, t1 = H - 8, vals = [...(sub.lines || []).flatMap((l) => l.d), ...(sub.hist || []), ...(sub.lv || [])].filter((v) => v != null);
+    const mn = sub.min ?? Math.min(...vals), mx = sub.max ?? Math.max(...vals), SY = (v) => t1 - (v - mn) / ((mx - mn) || 1) * (t1 - t0);
+    s += `<line x1="0" x2="${W}" y1="${PH}" y2="${PH}" stroke="#232c3a"/>`;
+    (sub.lv || []).forEach((v) => { s += `<line x1="${pl}" x2="${W - pr}" y1="${SY(v)}" y2="${SY(v)}" stroke="#3a4558" stroke-dasharray="3 4"/>` + lab(W - pr + 4, SY(v) + 4, String(v), "var(--mut)", "start"); });
+    if (sub.hist) sub.hist.slice(0, k).forEach((v, i) => { if (v == null) return; const b = SY(Math.max(Math.min(0, mx), mn)), y = SY(v); s += `<rect x="${X(i) - cw / 2}" y="${Math.min(b, y)}" width="${cw}" height="${Math.max(1, Math.abs(b - y))}" fill="${sub.col ? sub.col[i] : v >= 0 ? "var(--up)" : "var(--dn)"}" opacity=".7"/>`; });
+    (sub.lines || []).forEach((l) => { const p = l.d.map((v, i) => v == null || i >= k ? null : `${X(i).toFixed(1)},${SY(v).toFixed(1)}`).filter(Boolean); if (p.length > 1) s += `<polyline points="${p.join(" ")}" fill="none" stroke="${l.c}" stroke-width="1.8"/>`; });
+    (sp.ann || []).filter((a) => a.t === "seg" && a.on === "sub" && vis(a)).forEach((a) => { const d = sub.lines[0].d, p = (i) => { let j = i; for (let q = Math.max(0, i - 2); q <= Math.min(n - 1, i + 2); q++) if (d[q] > d[j]) j = q; return j; }, i1 = p(a.i1), i2 = p(a.i2);
+      s += `<line x1="${X(i1)}" x2="${X(i2)}" y1="${SY(d[i1]) - 3}" y2="${SY(d[i2]) - 3}" stroke="${COL[a.c]}" stroke-width="2.2"/>`; });
+    s += lab(pl + 4, t0 + 12, sub.t, "var(--mut)", "start");
+  }
+  if (ov.some((o) => o.t)) s += ov.filter((o) => o.t).map((o, j) => lab(pl + 4 + j * 84, top + 12, o.t, o.c, "start")).join("");
+  box.querySelector("svg")?.remove();
+  box.insertAdjacentHTML("afterbegin", s + "</svg>");
+}
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function play(id) {
+  const st = state[id], n = st.cs.length; if (still) { st.k = n; draw(id); return; }
+  const t0 = performance.now(), dur = Math.min(4200, 90 * n);
+  const tick = (t) => { st.k = Math.max(1, Math.min(n, Math.ceil((t - t0) / dur * n))); draw(id); if (st.k < n) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+const ro = new ResizeObserver((es) => es.forEach((e) => { const id = e.target.dataset.id; if (state[id]) draw(id); }));
+document.querySelectorAll(".chart[data-id]").forEach((box) => {
+  const id = box.dataset.id; prep(id);
+  const b = document.createElement("button"); b.className = "play"; b.type = "button"; b.textContent = "Reproducir"; b.setAttribute("aria-label", "Reproducir la formación de las velas"); b.onclick = () => play(id);
+  box.append(b); draw(id); ro.observe(box);
+});
+play("hero");
+}
+</script>
+</body>
+</html>
