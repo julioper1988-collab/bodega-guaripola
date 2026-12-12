@@ -44,7 +44,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
         desc = ", ".join(f"{t}: {(tr or '—').replace('TRANSICION', 'TRANSICIÓN')}" for t, tr, _ in ctx)
         verdict = {"up": "el contexto favorece COMPRAS", "down": "el contexto favorece VENTAS",
                    "flat": "el contexto no es claro (mixto o lateral): más cuidado"}[ctx_bias]
-        steps.append(_step("1. Contexto (temporalidades mayores)", f"{desc} → {verdict}.",
+        steps.append(_step("Contexto (temporalidades mayores)", f"{desc} → {verdict}.",
                            "Empezá siempre por el TF mayor: marca la dirección del mercado. Operar a favor "
                            "del contexto suele dar mejores resultados que ir en contra.", ctx_bias))
 
@@ -58,7 +58,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
         pos.append(f"{'sobre' if c > e200 else 'bajo'} la EMA200")
     tr = r["trend"] if r["trend"] != "TRANSICION" else f"TRANSICIÓN (inclinada {r.get('lean')})"
     tf_bias = _dir(r["trend"], r.get("lean"))
-    steps.append(_step(f"2. Tendencia en {tf}",
+    steps.append(_step(f"Tendencia en {tf}",
                        f"{tr}. EMAs 9/20/50 en orden {r.get('ema_order_9_20_50', '—')}; {', '.join(pos) or '—'}.",
                        "Las EMAs son promedios del precio. Precio sobre EMA50 y EMA200 = tendencia alcista; "
                        "debajo = bajista. EMAs entrelazadas = mercado sin dirección.", tf_bias))
@@ -74,7 +74,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
         meaning = ("máximos y mínimos crecientes = estructura ALCISTA" if last == ("HH", "HL") else
                    "máximos y mínimos decrecientes = estructura BAJISTA" if last == ("LH", "LL") else
                    "estructura mixta: el mercado está decidiendo (posible cambio o rango)")
-        steps.append(_step("3. Estructura (pivotes)", f"{seq}: {meaning}.",
+        steps.append(_step("Estructura (pivotes)", f"{seq}: {meaning}.",
                            "HH = máximo más alto, HL = mínimo más alto, LH = máximo más bajo, LL = mínimo más bajo. "
                            "Si un precio rompe el último pivote en contra de la estructura, puede cambiar la tendencia.",
                            "up" if last == ("HH", "HL") else "down" if last == ("LH", "LL") else "flat"))
@@ -86,7 +86,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
              else "tendencia fuerte" if adx < 40 else "tendencia muy fuerte (cuidado con agotamiento)")
         dom = "" if pdi is None or ndi is None else (" · dominan compradores (+DI > −DI)" if pdi > ndi
                                                       else " · dominan vendedores (−DI > +DI)")
-        steps.append(_step("4. Fuerza (ADX)", f"ADX {adx:.0f}: {f}{dom}.",
+        steps.append(_step("Fuerza (ADX)", f"ADX {adx:.0f}: {f}{dom}.",
                            "El ADX mide la fuerza, no la dirección. Menos de 20 = rango (rebotes entre zonas); "
                            "más de 25 = tendencia con fuerza (seguir la dirección)."))
 
@@ -98,7 +98,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
              "momento comprador (>50)" if rsi >= 50 else "momento vendedor (<50)")
         m = "" if macd is None or sig is None else (" · MACD sobre su señal (impulso alcista)" if macd > sig
                                                      else " · MACD bajo su señal (impulso bajista)")
-        steps.append(_step("5. Momento (RSI / MACD)", f"RSI {rsi:.0f}: {z}{m}.",
+        steps.append(_step("Momento (RSI / MACD)", f"RSI {rsi:.0f}: {z}{m}.",
                            "Sobrecompra no significa vender ya: en tendencias fuertes el RSI puede quedarse "
                            "arriba de 70 mucho tiempo. Usalo para no entrar tarde, no como señal sola."))
 
@@ -112,7 +112,7 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
             parts.append(f"{name} más cercana {_p(x['price'])} ({x['touches']} toques, "
                          f"a {d / atr:.1f} ATR)" if atr else f"{name} {_p(x['price'])}")
     if parts:
-        steps.append(_step("6. Zonas clave", "; ".join(parts) + ".",
+        steps.append(_step("Zonas clave", "; ".join(parts) + ".",
                            "Soporte = zona donde el precio rebotó hacia arriba; resistencia = donde rebotó hacia abajo. "
                            "Más toques = zona más importante. Entrar cerca de una zona en contra deja poco recorrido."))
 
@@ -125,14 +125,49 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
             lo, hi = min(a, b), max(a, b)
             where = ("dentro de la zona 38,2 %–61,8 % (retroceso sano)" if lo <= c <= hi
                      else "fuera de la zona 38,2 %–61,8 %")
-            steps.append(_step("7. Fibonacci del último impulso",
+            steps.append(_step("Fibonacci del último impulso",
                                f"Impulso {'alcista' if fib['up'] else 'bajista'}; precio {where} "
                                f"({_p(lo)}–{_p(hi)}).",
                                "Tras un impulso, el precio suele retroceder antes de seguir. La zona 38,2 %–61,8 % "
                                "es donde muchos buscan entrar a favor del impulso."))
 
-    # 8. Escenarios
     bias = ctx_bias if ctx_bias != "flat" else tf_bias
+
+    # Rechazos (mechas): TF de una hora como referencia y el TF actual
+    rej = []
+    for t in dict.fromkeys(["H1", tf]):
+        rj = (per_tf.get(t) or {}).get("rejection")
+        if rj:
+            ago = "en la última vela cerrada" if rj["bars_ago"] == 0 else f"hace {rj['bars_ago'] + 1} velas"
+            rej.append(f"{t}: mecha {'superior' if rj['side'] == 'bear' else 'inferior'} de {rj['wick_atr']:.1f} ATR "
+                       f"en {_p(rj['price'])} {ago} → rechazo {'vendedor' if rj['side'] == 'bear' else 'comprador'}; "
+                       f"el precio puede volver a buscar esa zona")
+    steps.append(_step("Rechazos (mechas)", "; ".join(rej) + "." if rej else
+                       "Sin rechazos fuertes recientes en H1 ni en este TF.",
+                       "Una mecha larga muestra que el precio fue a una zona y lo echaron con fuerza. Esa zona queda "
+                       "marcada: muchas veces el precio vuelve a visitarla. Mecha arriba = vendedores; abajo = compradores.",
+                       "down" if rej and "vendedor" in rej[-1] else "up" if rej else ""))
+
+    # Confirmación en M1
+    m1 = per_tf.get("M1") or {}
+    if tf != "M1" and m1.get("trend") not in (None, "INSUFICIENTE", "SIN_DATOS") and bias != "flat":
+        brk = m1.get("last_break")
+        want = "up" if bias == "up" else "down"
+        piv = [p for p in (m1.get("last_pivots") or []) if p["kind"] == ("high" if want == "up" else "low")]
+        lvl = _p(piv[-1]["price"]) if piv else "—"
+        if brk and brk["dir"] == want:
+            txt = (f"✔ M1 rompió el último {'máximo' if want == 'up' else 'mínimo'} ({_p(brk['level'])}): "
+                   f"hay confirmación a favor de {'compras' if want == 'up' else 'ventas'}.")
+            tone = want
+        else:
+            txt = (f"Sin confirmación en M1: esperar un cierre {'por encima del último máximo' if want == 'up' else 'por debajo del último mínimo'} "
+                   f"({lvl}) antes de entrar.")
+            tone = ""
+        steps.append(_step("Confirmación en M1", txt,
+                           "La temporalidad chica sirve para el gatillo: la idea sale del TF grande, pero se entra cuando "
+                           "M1 rompe su último pivote en la dirección buscada. Sin confirmación, no hay entrada.", tone))
+
+    # Escenarios
     if bias == "up":
         sc = (f"Buscar COMPRAS: esperar retroceso hacia soporte {_p(sup['price']) if sup else '—'} o EMA20 "
               f"({_p(e.get('20'))}) y una vela de confirmación alcista. "
@@ -147,8 +182,10 @@ def read(per_tf: dict[str, dict], tf: str) -> dict:
               f"fuera de una de esas zonas.")
     if ctx and ctx_bias == "flat" and bias != "flat":
         sc = "Con cautela (el contexto mayor no acompaña). " + sc
-    steps.append(_step("8. Qué esperar", sc,
+    steps.append(_step("Qué esperar", sc,
                        "Antes de entrar definí: dónde entro, dónde está mi SL (punto donde la idea queda invalidada) "
                        "y dónde tomo ganancia. Si no podés definir los tres, no hay operación.", bias))
+    for n, st in enumerate(steps, 1):
+        st["title"] = f"{n}. {st['title']}"
     return {"tf": tf, "bias": bias, "steps": steps,
             "note": "Lectura automática con velas cerradas. Educativa: no es una recomendación de inversión."}

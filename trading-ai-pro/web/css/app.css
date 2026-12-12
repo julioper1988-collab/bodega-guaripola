@@ -208,3 +208,5 @@ details.card summary h3 { display: inline; }
 .lesson details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
 .lesson details p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .chk-inline { display: flex; align-items: center; gap: 6px; }
+.trade { flex-wrap: wrap; }
+.trade .hint { flex-basis: 100%; }

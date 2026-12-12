@@ -124,6 +124,8 @@ def classify(closed: list[dict], p: Params) -> dict:
     ema_order = ("alcista" if all(a > b for a, b in zip(ema_vals, ema_vals[1:]))
                  else "bajista" if all(a < b for a, b in zip(ema_vals, ema_vals[1:])) else "mixto")
     return {
+        "rejection": rejection(s, i, atr_),
+        "last_break": last_break(s, ps, i),
         "trend": trend,
         "lean": lean,
         "checks": [{"cond": k, "ok": v} for k, v in checks.items()],
@@ -140,6 +142,37 @@ def classify(closed: list[dict], p: Params) -> dict:
         "fibonacci": fib,
         "levels": levels,
     }
+
+
+def rejection(s: dict, i: int, atr_: float, look: int = 3) -> dict | None:
+    """Vela con mecha larga (≥ 2× cuerpo y ≥ 0.5 ATR) en las últimas `look` velas cerradas."""
+    if not np.isfinite(atr_) or atr_ <= 0:
+        return None
+    for k in range(look):
+        j = i - k
+        if j < 0:
+            break
+        o, h, l, c = s["open"][j], s["high"][j], s["low"][j], s["close"][j]
+        body = max(abs(c - o), 1e-12)
+        up, dn = h - max(o, c), min(o, c) - l
+        for side, wick, price in (("bear", up, h), ("bull", dn, l)):
+            if wick >= 2 * body and wick >= 0.5 * atr_ and wick >= (dn if side == "bear" else up):
+                return {"side": side, "price": _f(price), "wick_atr": _f(wick / atr_), "bars_ago": k,
+                        "time": int(s["time"][j])}
+    return None
+
+
+def last_break(s: dict, ps: list, i: int, look: int = 5) -> dict | None:
+    """Cierre por encima del último máximo / por debajo del último mínimo en las últimas `look` velas."""
+    ph, pl = last_of(ps, "high"), last_of(ps, "low")
+    for k in range(look):
+        j = i - k
+        c = s["close"][j]
+        if ph and j > ph.confirmed_index and c > ph.price:
+            return {"dir": "up", "level": _f(ph.price), "bars_ago": k}
+        if pl and j > pl.confirmed_index and c < pl.price:
+            return {"dir": "down", "level": _f(pl.price), "bars_ago": k}
+    return None
 
 
 def summarize(per_tf: dict[str, dict]) -> dict:

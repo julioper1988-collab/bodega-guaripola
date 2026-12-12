@@ -249,3 +249,38 @@ def guard(settings: RiskSettings, capital: float, trades: list[dict], now_ms: in
     return {"allowed": not blocks, "blocks": blocks, "warnings": warns, "lock_until": lock_until,
             "today": {"date": today, "pnl": round(pnl, 2), "trades": len(opened_today),
                       "consecutive_losses": streak, "open_risk": round(open_risk, 2), "open_trades": len(open_)}}
+
+
+def manage_hint(direction: str, entry: float, stop_loss: float, take_profit: float | None,
+                bid: float, ask: float) -> dict:
+    """Sugerencia educativa para una operación abierta (no modifica nada; el SL se mueve a mano en MT5).
+    R = distancia entrada→SL registrada. Se evalúa al precio de salida (BUY sale en BID, SELL en ASK)."""
+    sign = 1 if direction == "BUY" else -1
+    price = bid if direction == "BUY" else ask
+    R = abs(entry - stop_loss)
+    if R <= 0:
+        return {"r": None, "price": price, "level": "info", "text": "SL igual a la entrada: sin referencia de riesgo."}
+    r = sign * (price - entry) / R
+    out = {"r": round(r, 2), "price": price}
+    if sign * (price - stop_loss) <= 0:
+        return {**out, "level": "warn", "text": "El precio alcanzó tu SL: registrá el cierre real."}
+    if take_profit is not None:
+        to_tp = sign * (take_profit - price)
+        if to_tp <= 0:
+            return {**out, "level": "good", "text": "El precio alcanzó tu TP: registrá el cierre real."}
+        if to_tp <= 0.25 * abs(take_profit - entry):
+            lock = entry + 0.5 * (price - entry)
+            return {**out, "level": "good",
+                    "text": f"Muy cerca del TP ({to_tp:.2f} de distancia): considerá subir el SL a {lock:.2f} "
+                            f"para asegurar parte de la ganancia si el precio se da vuelta."}
+    if r >= 1.5:
+        lock = entry + sign * 0.5 * R
+        return {**out, "level": "good",
+                "text": f"Vas +{r:.1f}R: podés asegurar ganancia moviendo el SL a {lock:.2f} (+0,5R)."}
+    if r >= 1:
+        return {**out, "level": "good",
+                "text": f"Vas +{r:.1f}R: podés mover el SL a tu entrada ({entry:.2f}) y operar sin riesgo."}
+    if r <= -0.7:
+        return {**out, "level": "warn", "text": f"Cerca del SL ({r:.1f}R): no lo muevas en contra; la idea puede estar invalidándose."}
+    return {**out, "level": "info",
+            "text": f"En curso ({r:+.1f}R). Dejá trabajar la operación; a +1R podés pasar el SL a la entrada."}

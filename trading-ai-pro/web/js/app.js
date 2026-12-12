@@ -749,6 +749,8 @@
           catch (err) { alert(err.message); }
         };
         r.append(b);
+        if (t.hint) r.append(el("div", `small hint ${t.hint.level === "good" ? "up" : t.hint.level === "warn" ? "down" : "muted"}`,
+          `💡 ${t.hint.text} (sugerencia: el SL se mueve a mano en MT5)`));
       }
       return r;
     });

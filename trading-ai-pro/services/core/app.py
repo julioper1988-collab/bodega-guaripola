@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from services.mt5_gateway.timeframes import TIMEFRAME_SECONDS
 
 from . import indicators as ind
-from . import lesson, mtf
+from . import lesson, mtf, risk
 from .config import CoreSettings
 from .sources import DemoSource, GatewaySource, SourceError
 from .ai import AIService, build_input, state_hash
@@ -281,7 +281,15 @@ def create_app(settings: CoreSettings | None = None, source=None, start_source: 
 
     @app.get("/api/trades", dependencies=[Depends(auth)])
     def trades():
-        return envelope({"trades": risk_svc.j.trades()})
+        ticks = {x["symbol"]: x.get("tick") for x in (getattr(source, "latest", None) or {}).get("symbols", [])}
+        out = []
+        for t in risk_svc.j.trades():
+            tk = ticks.get(t["symbol"])
+            if not t.get("closed_at") and tk:
+                t = {**t, "hint": risk.manage_hint(t["direction"], t["entry_price"], t["stop_loss"],
+                                                   t.get("take_profit"), tk["bid"], tk["ask"])}
+            out.append(t)
+        return envelope({"trades": out})
 
     @app.post("/api/trades", dependencies=[Depends(auth)])
     async def open_trade(body: TradeIn):
