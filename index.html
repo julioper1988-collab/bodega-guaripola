@@ -2974,7 +2974,6 @@ function renderVentas(){
             <label>Buscar producto (nombre, código o +5 Enter para cantidad)</label>
             <input id="v-search" placeholder="Buscar por nombre, código de barras, o +5 para cantidad..." oninput="onVSearch(this.value)" onkeydown="onAcKeydown(event,'v-search')" autocomplete="off">
             <input id="v-cod" style="display:none" autocomplete="off">
-            <div class="autocomplete-list" id="v-ac-list" style="display:none"></div>
           </div>
           <div class="form-group" style="max-width:100px">
             <label>Cantidad</label>
@@ -15461,7 +15460,24 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
 .bg5-tile .st{position:absolute;top:6px;right:6px;font-size:10px;font-weight:800;padding:2px 6px;border-radius:999px;background:var(--amber);color:#111}
 .bg5-tile .st.cero{background:var(--red);color:#fff}
 .bg5-tile .st.ok{background:var(--bg2);color:var(--text);border:1px solid var(--border2)}
-.bg5-tile .qn{position:absolute;top:6px;left:6px;min-width:22px;height:22px;border-radius:999px;background:var(--green);color:#06210f;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.bg5-tile.sel,.bg5-fila.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.bg5-tile .qt{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:auto}
+.bg5-tile .qt button{width:34px;height:32px;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-size:18px;font-weight:800;line-height:1;cursor:pointer;font-family:inherit;touch-action:manipulation}
+.bg5-tile .qt button:hover{border-color:var(--accent)}
+.bg5-tile .qt b{font-size:15px;color:var(--text2);font-variant-numeric:tabular-nums}
+.bg5-tile .qt b.hay{color:var(--green)}
+/* Vista lista: filas en lugar de tarjetas */
+#venta-layout.bg5-lista #bg5-prods{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:max-content;gap:6px;padding:2px}
+.bg5-fila{display:flex;align-items:center;gap:8px;min-height:56px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:5px 12px;cursor:pointer}
+.bg5-fila:hover{border-color:var(--accent)}
+.bg5-fila.sin{opacity:.55}
+.bg5-fila .bg5-thumb{margin-right:0}
+.bg5-fila .tx{flex:1;min-width:0}
+.bg5-fila .nm{font-size:13px;font-weight:700}
+.bg5-fila .sb{font-size:11px;color:var(--text2);margin-top:2px}
+.bg5-fila .pk{border:1px solid var(--teal);background:var(--teal-bg);color:var(--teal);border-radius:999px;padding:3px 9px;margin:3px 4px 0 0;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit}
+.bg5-fila .qn{color:var(--green);font-weight:900;font-size:13px;white-space:nowrap}
+.bg5-fila .pr{font-size:14px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
 #bg5-pag{display:flex;gap:6px;justify-content:center;flex:0 0 auto}
 #bg5-pag button{min-width:36px;height:34px;border:1px solid var(--border);background:var(--bg2);color:var(--text);border-radius:8px;font-weight:700;cursor:pointer;font-family:inherit}
 #bg5-pag button.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -15955,14 +15971,6 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
       var td=Array.prototype.find.call(tr.children,function(c){ return c.textContent.trim()===String(p.nombre).trim(); });
       if(td) td.insertAdjacentHTML('afterbegin',thumbHtml(p.imagen_url,p.nombre));
     });
-    // Buscador de ventas
-    var list=gsx('v-ac-list');
-    if(list && list.style.display!=='none' && typeof acResults!=='undefined'){
-      list.querySelectorAll('.ac-item').forEach(function(it,i){
-        if(it.dataset.bg5img) return; it.dataset.bg5img='1';
-        var r=acResults[i]; var u=r&&imgDe(r.prodId); if(u) it.insertAdjacentHTML('afterbegin',thumbHtml(u,''));
-      });
-    }
     // Favoritos y más vendidos
     document.querySelectorAll('#bg5-favs .bg-tv-chip, #bg-top-vendidos .bg-tv-chip').forEach(function(ch){
       if(ch.dataset.bg5img) return; ch.dataset.bg5img='1';
@@ -15973,25 +15981,93 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
   }
 
   /* ── Vista grilla de ventas ──────────────────────────────────── */
-  var K_VISTA='bg_venta_vista', gCat='', gPag=1;
+  var K_VISTA='bg_venta_vista', gCat='', gPag=1, gSel='';
   function vistaGrilla(){ try{ return localStorage.getItem(K_VISTA)!=='lista'; }catch(e){ return true; } }
   window.bg5SetVista=function(v){ try{ localStorage.setItem(K_VISTA,v); }catch(e){} aplicarVista(); };
   function precioDe(p){ return n(ventaTipo==='mayorista'&&n(p.precio_mayorista)>0?p.precio_mayorista:p.precio_venta); }
   function iniciales(t){ var w=String(t||'?').split(/\s+/).filter(function(x){ return /^[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(x); }); return (w.length>1?w[0][0]+w[1][0]:String(w[0]||t||'?').slice(0,2)).toUpperCase(); }
-  function porPagina(){ if(movil()) return 9; var g=gsx('bg5-prods'); if(!g) return 20; var cols=Math.max(1,Math.floor((g.clientWidth+10)/142)); var rows=Math.max(2,Math.floor((g.clientHeight+10)/196)); return cols*rows; }
+  function porPagina(){ if(movil()) return 9; var g=gsx('bg5-prods'); if(!g) return 20; var cols=Math.max(1,Math.floor((g.clientWidth+10)/142)); var rows=Math.max(2,Math.floor((g.clientHeight+10)/234)); if(!vistaGrilla()) return Math.max(5,Math.floor((g.clientHeight+2)/62)); return cols*rows; }
+  // Todas las palabras deben estar en el nombre o en el código (del producto o de sus packs)
+  function filtrarNomCod(arr,q){
+    var toks=bgTokens(q);
+    function f(norm){ return arr.filter(function(p){
+      var nom=norm(p.nombre), cods=[p.codigo_barra].concat(((embCache||{})[p.id]||[]).map(function(e){ return e.codigo_barra; })).map(bgNorm);
+      return toks.every(function(t){ var k=norm(t); return (k&&nom.indexOf(k)>=0)||cods.some(function(c){ return c.indexOf(t)>=0; }); });
+    }); }
+    var r=f(bgNorm); return r.length?r:f(bgCompact); // sin resultados: ignora espacios y signos (500ml = 500 ml)
+  }
   function listaGrilla(){
     var q=(gsx('v-search')&&gsx('v-search').value||'').trim();
     if(/^\+\d+$/.test(q)) q='';
-    var base=q?(typeof bgFilterProductos==='function'?bgFilterProductos(q,300):(prodCache||[]).filter(function(p){ return String(p.nombre).toLowerCase().indexOf(q.toLowerCase())>=0||String(p.codigo_barra||'')===q; })):(prodCache||[]).slice();
+    var base=(prodCache||[]).slice();
     if(gCat) base=base.filter(function(p){ return String(p.categoria_id)===String(gCat); });
+    if(q) base=filtrarNomCod(base,q);
     // Más vendidos primero, también al buscar
     var m=(typeof ventaStatsMap!=='undefined'&&ventaStatsMap)||{};
     base.sort(function(a,b){ return (n(b.stock)>0)-(n(a.stock)>0) || n((m[b.id]||{}).prom)-n((m[a.id]||{}).prom) || (b.imagen_url?1:0)-(a.imagen_url?1:0) || String(a.nombre).localeCompare(String(b.nombre)); });
     return base;
   }
-  window.bg5Cat=function(id){ gCat=id; gPag=1; pintarGrilla(); };
-  window.bg5Pag=function(pg){ gPag=pg; pintarGrilla(); var g=gsx('bg5-prods'); if(g) g.scrollTop=0; };
-  window.bg5Tile=function(id){ addToVenta(id,null,1); try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){} };
+  window.bg5Cat=function(id){ gCat=id; gPag=1; gSel=''; pintarGrilla(); };
+  window.bg5Pag=function(pg){ gPag=pg; gSel=''; pintarGrilla(); var g=gsx('bg5-prods'); if(g) g.scrollTop=0; };
+  function tomarCant(){ var q=gsx('v-qty'), c=parseInt(q&&q.value)||1; if(q) q.value=1; return c; }
+  window.bg5Tile=function(id,emb){ addToVenta(id,emb||null,tomarCant()); try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){} };
+  // Botones − / + de la tarjeta
+  window.bg5Cant=function(ev,id,d){
+    ev.stopPropagation();
+    if(d>0){ addToVenta(id,null,1); return; }
+    var i=cart.findIndex(function(c){ return String(c.producto_id)===String(id)&&!c.embalaje_id; });
+    if(i<0) i=cart.findIndex(function(c){ return String(c.producto_id)===String(id); }); // sólo hay packs
+    if(i<0) return;
+    if(n(cart[i].cantidad)>1) vQty(i,-1); else vRemove(i);
+  };
+  function limpiarBusqueda(){ var s=gsx('v-search'); if(s){ s.value=''; s.focus(); } gPag=1; gSel=''; pintarGrilla(); }
+  // El buscador filtra los productos de abajo (sin lista desplegable)
+  onVSearch=window.onVSearch=function(){ gPag=1; gSel=''; pintarGrilla(); };
+  window.onVSearch.__stockSort=true;
+  var origABV=window.addByBarcodeVenta;
+  window.addByBarcodeVenta=function(){ var r=origABV.apply(this,arguments); gPag=1; gSel=''; pintarGrilla(); return r; };
+  function esCodigoExacto(v){
+    return (prodCache||[]).some(function(p){ return String(p.codigo_barra||'')===v; })||
+      Object.keys(embCache||{}).some(function(k){ return embCache[k].some(function(e){ return String(e.codigo_barra||'')===v; }); });
+  }
+  onAcKeydown=window.onAcKeydown=function(e){
+    var s=gsx('v-search'), v=(s&&s.value||'').trim(), k=e.key;
+    if(k==='Enter'){
+      e.preventDefault();
+      var mas=v.match(/^\+(\d+)$/);
+      if(mas){ if(gsx('v-qty')) gsx('v-qty').value=parseInt(mas[1])||1; limpiarBusqueda(); return; }
+      if(gSel){ bg5Tile(gSel); limpiarBusqueda(); return; }
+      if(!v) return;
+      if(esCodigoExacto(v)){ addByBarcodeVenta(v); tomarCant(); limpiarBusqueda(); return; }
+      var res=listaGrilla();
+      if(res.length===1){ bg5Tile(res[0].id); limpiarBusqueda(); }
+      else if(!res.length){ addByBarcodeVenta(v); limpiarBusqueda(); }
+      return;
+    }
+    var lateral=k==='ArrowLeft'||k==='ArrowRight';
+    if(!(k==='ArrowDown'||k==='ArrowUp'||(lateral&&gSel&&vistaGrilla()))) return;
+    var g=gsx('bg5-prods'), all=listaGrilla(); if(!g||!all.length) return;
+    e.preventDefault();
+    var i=all.findIndex(function(p){ return String(p.id)===gSel; });
+    var paso=(lateral||!vistaGrilla())?1:getComputedStyle(g).gridTemplateColumns.split(' ').length;
+    if(i<0) i=Math.min((gPag-1)*porPagina(),all.length-1);
+    else if(k==='ArrowDown'||k==='ArrowRight') i=Math.min(i+paso,all.length-1);
+    else i=Math.max(i-paso,0);
+    gSel=String(all[i].id); gPag=Math.floor(i/porPagina())+1;
+    pintarGrilla();
+    var el=g.querySelector('.sel'); if(el) el.scrollIntoView({block:'nearest'});
+  };
+  function filaHtml(p,enc){
+    var st=n(p.stock), pv=precioDe(p), id=esc(p.id);
+    var packs=((embCache||{})[p.id]||[]).map(function(e){
+      return '<button type="button" class="pk" onclick="event.stopPropagation();bg5Tile(\''+id+'\',\''+esc(e.id)+'\')">Pack x'+n(e.cantidad)+' · '+fmtGs(precioDe(e))+'</button>';
+    }).join('');
+    return '<div class="bg5-fila'+(st<=0?' sin':'')+(String(p.id)===gSel?' sel':'')+'" onclick="bg5Tile(\''+id+'\')">'+
+      (p.imagen_url?thumbHtml(p.imagen_url,p.nombre):'')+
+      '<div class="tx"><div class="nm">'+esc(p.nombre)+'</div><div class="sb">'+(p.codigo_barra?esc(p.codigo_barra)+' · ':'')+'Stock: '+st.toLocaleString('es-PY')+
+      (typeof bgMarginText==='function'?' · '+esc(bgMarginText(p.precio_costo,pv)):'')+'</div>'+packs+'</div>'+
+      (enc?'<span class="qn">× '+enc+'</span>':'')+'<span class="pr">'+fmtGs(pv)+'</span></div>';
+  }
   function pintarGrilla(){
     var g=gsx('bg5-prods'); if(!g) return;
     var cats=gsx('bg5-cats');
@@ -16007,13 +16083,15 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
     if(gPag>pages) gPag=pages;
     var enCarro={}; (cart||[]).forEach(function(c){ enCarro[c.producto_id]=(enCarro[c.producto_id]||0)+n(c.cantidad)*Math.max(1,n(c.uds)||1); });
     g.innerHTML=all.slice((gPag-1)*pp,gPag*pp).map(function(p){
+      if(!vistaGrilla()) return filaHtml(p,enCarro[p.id]);
       var st=n(p.stock), col=(typeof getCatColor==='function'?getCatColor(p.categoria_id):'#6b7280');
       var im=p.imagen_url?'<img src="'+esc(p.imagen_url)+'" alt="" loading="lazy" decoding="async">':'<span class="ini">'+esc(iniciales(p.nombre))+'</span>';
-      return '<button type="button" class="bg5-tile'+(st<=0?' sin':'')+'" onclick="bg5Tile(\''+esc(p.id)+'\')" title="'+esc(p.nombre)+'">'+
-        (enCarro[p.id]?'<span class="qn">'+enCarro[p.id]+'</span>':'')+
+      return '<div role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'&&event.target===this)this.click()" class="bg5-tile'+(st<=0?' sin':'')+(String(p.id)===gSel?' sel':'')+'" onclick="bg5Tile(\''+esc(p.id)+'\')" title="'+esc(p.nombre)+'">'+
         (st<=0?'<span class="st cero">Sin stock</span>':'<span class="st'+(n(p.stock_minimo)>0&&st<=n(p.stock_minimo)?'':' ok')+'" title="Stock">'+st.toLocaleString('es-PY')+'</span>')+
         '<div class="im" style="'+(p.imagen_url?'':(/^#[0-9a-f]{6}$/i.test(col)?'background:'+col+'26;color:'+col:'background:'+esc(col)))+'">'+im+'</div>'+
-        '<div class="nm">'+esc(p.nombre)+'</div><div class="pr">'+fmtGs(precioDe(p))+'</div></button>';
+        '<div class="nm">'+esc(p.nombre)+'</div><div class="pr">'+fmtGs(precioDe(p))+'</div>'+
+        '<div class="qt"><button type="button" aria-label="Quitar uno" onclick="bg5Cant(event,\''+esc(p.id)+'\',-1)">−</button><b'+(enCarro[p.id]?' class="hay"':'')+'>'+(enCarro[p.id]||0)+'</b>'+
+        '<button type="button" aria-label="Agregar uno" onclick="bg5Cant(event,\''+esc(p.id)+'\',1)">+</button></div></div>';
     }).join('')||'<div style="grid-column:1/-1;text-align:center;color:var(--text2);padding:30px">No hay productos para mostrar</div>';
     var pg=gsx('bg5-pag');
     if(pg){
@@ -16033,7 +16111,7 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
   function armarGrilla(){
     var lay=gsx('venta-layout'), left=gsx('venta-left'), tw=gsx('venta-table-wrap'), hdr=gsx('venta-header');
     if(!lay||!left||!tw||!hdr) return;
-    lay.classList.add('bg5-grid');
+    lay.classList.add('bg5-grid'); lay.classList.toggle('bg5-lista',!vistaGrilla());
     if(!gsx('bg5-grid-panel')){
       var gp=document.createElement('div'); gp.id='bg5-grid-panel';
       gp.innerHTML='<div id="bg5-cats"></div><div id="bg5-prods"></div><div id="bg5-pag"></div>';
@@ -16051,12 +16129,6 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
     }
     pintarGrilla();
   }
-  function desarmarGrilla(){
-    var lay=gsx('venta-layout'), tw=gsx('venta-table-wrap'), hdr=gsx('venta-header');
-    if(lay) lay.classList.remove('bg5-grid');
-    if(tw&&hdr&&gsx('bg5-cart-col')){ hdr.parentNode.insertBefore(tw,hdr.nextSibling); gsx('bg5-cart-col').remove(); }
-    var gp=gsx('bg5-grid-panel'); if(gp) gp.remove();
-  }
   function botonVista(){
     var info=document.querySelector('#venta-header .vinfo'); if(!info||gsx('bg5-vista')) return;
     var g=vistaGrilla(), d=document.createElement('span'); d.id='bg5-vista';
@@ -16066,10 +16138,8 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
   function aplicarVista(){
     var v=gsx('bg5-vista'); if(v) v.remove();
     botonVista();
-    if(vistaGrilla()) armarGrilla(); else desarmarGrilla();
+    gPag=1; gSel=''; armarGrilla();
   }
-  // Buscar filtra también la grilla
-  document.addEventListener('input',function(e){ if(e.target&&e.target.id==='v-search'&&gsx('bg5-prods')){ gPag=1; pintarGrilla(); } },true);
   window.addEventListener('resize',function(){ if(gsx('bg5-prods')) pintarGrilla(); });
   document.addEventListener('bg:ventastats',function(){ if(gsx('bg5-prods')) pintarGrilla(); });
   // Fondo oscuro detrás del cobro en PC
@@ -16098,7 +16168,7 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
   function enhance(){
     try{ accesoInicio(); hookProdModal(); injectFoto(); pintarThumbs(); bottomNav(); backdrop(); }catch(e){}
     if(!enVentas()) return;
-    try{ simplificar(); modeloD(); ocultarDescuento(); injectBilletes(); injectCliente(); if(!gsx('bg5-vista')) aplicarVista(); else if(vistaGrilla()&&!gsx('bg5-grid-panel')) armarGrilla(); if(!gsx('bg5-toolbar')) pintarToolbar(); if(!gsx('bg5-favs')) pintarFavs(); if(selectedPay==='mixto'&&!gsx('bg5-mix-status')) pintarMixto(); }catch(e){ console.warn('P5:',e); }
+    try{ simplificar(); modeloD(); ocultarDescuento(); injectBilletes(); injectCliente(); if(!gsx('bg5-vista')) aplicarVista(); else if(!gsx('bg5-grid-panel')) armarGrilla(); if(!gsx('bg5-toolbar')) pintarToolbar(); if(!gsx('bg5-favs')) pintarFavs(); if(selectedPay==='mixto'&&!gsx('bg5-mix-status')) pintarMixto(); }catch(e){ console.warn('P5:',e); }
   }
   var t=null;
   new MutationObserver(function(){ if(t) return; t=setTimeout(function(){ t=null; enhance(); },60); })
