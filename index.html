@@ -15703,7 +15703,7 @@ input[onkeydown^="cajaDenomEnter"]:focus{box-shadow:0 0 0 3px rgba(244,122,53,.4
   renderVentaTable=window.renderVentaTable=function(){
     var r=origRVT.apply(this,arguments);
     try{
-      var tb=gsx('venta-tbody'); if(!tb || !cart.length) return r;
+      var tb=gsx('venta-tbody'); if(!tb || !cart.length){ pintarGrilla(); return r; }
       var favs=getJ(K_FAV,[]).map(function(f){ return favKey(f.p,f.e); });
       Array.prototype.forEach.call(tb.children,function(tr,i){
         var c=cart[i], td=tr.children[0]; if(!c||!td) return;
