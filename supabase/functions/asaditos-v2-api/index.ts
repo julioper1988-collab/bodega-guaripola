@@ -286,6 +286,38 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+  // Ingresos desde la bodega: ventas al cliente "asaditos" de la(s) caja(s) de esa fecha.
+  // Cada cierre de caja de la bodega corresponde a un día de asaditos.
+  if (action === 'bodega') {
+    const fecha = String(body.fecha || '');
+    if (!FECHA_RE.test(fecha)) return json({ error: 'Fecha inválida.' }, 400);
+    const { data: cajas, error: e1 } = await db.from('bodega_caja').select('id,estado').eq('fecha', fecha);
+    if (e1) return json({ error: 'No se pudo leer la bodega.' }, 500);
+    const ids = (cajas ?? []).map((c: any) => c.id);
+    const abierta = (cajas ?? []).some((c: any) => c.estado !== 'cerrada');
+    if (!ids.length) return json({ ok: true, items: [], cajas: 0, abierta });
+    const { data: ventas, error: e2 } = await db.from('bodega_ventas').select('id').in('caja_id', ids).ilike('cliente_nombre', 'asaditos');
+    if (e2) return json({ error: 'No se pudo leer la bodega.' }, 500);
+    const vids = (ventas ?? []).map((v: any) => v.id);
+    if (!vids.length) return json({ ok: true, items: [], cajas: ids.length, abierta });
+    const { data: det, error: e3 } = await db.from('bodega_ventas_detalle').select('producto_id,cantidad,subtotal,precio_unitario').in('venta_id', vids);
+    if (e3) return json({ error: 'No se pudo leer la bodega.' }, 500);
+    const agg = new Map<string, { cant: number; monto: number }>();
+    for (const d of det ?? []) {
+      const k = String(d.producto_id), a = agg.get(k) ?? { cant: 0, monto: 0 };
+      const cant = Number(d.cantidad) || 0;
+      a.cant += cant; a.monto += d.subtotal != null ? Number(d.subtotal) : cant * (Number(d.precio_unitario) || 0);
+      agg.set(k, a);
+    }
+    const { data: prods } = await db.from('bodega_productos').select('id,nombre,precio_venta').in('id', [...agg.keys()]);
+    const pm = new Map((prods ?? []).map((p: any) => [String(p.id), p]));
+    const items = [...agg.entries()].filter(([, a]) => a.cant > 0).map(([bid, a]) => ({
+      bid, nombre: String(pm.get(bid)?.nombre ?? 'Producto de bodega'), cant: a.cant,
+      costo: Math.round(a.monto / a.cant), precio_venta: Number(pm.get(bid)?.precio_venta) || 0,
+    }));
+    return json({ ok: true, items, cajas: ids.length, abierta });
+  }
+
   if (action === 'logout') {
     await db.from('asaditos_v2_sessions').delete().eq('id', session.sessionId);
     return json({ ok: true });
