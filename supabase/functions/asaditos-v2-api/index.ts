@@ -112,12 +112,19 @@ Deno.serve(async (req) => {
     return json({ error: 'Este usuario es solo para la caja.' }, 403);
   }
 
-  // Para la caja: solo nombre y precio de los productos (sin costos ni días)
+  // Para la caja: nombre, precio y foto de los productos (sin costos ni días)
   if (action === 'productos') {
     const { data, error } = await db.from('asaditos_v2_app_state').select('products:data->products').eq('account_id', session.accountId).maybeSingle();
     if (error) return json({ error: 'No se pudo cargar la base.' }, 500);
-    const productos = ((data as any)?.products ?? []).filter((p: any) => p.active !== false)
-      .map((p: any) => ({ id: p.id, name: p.name, price: p.price }));
+    const activos = ((data as any)?.products ?? []).filter((p: any) => p.active !== false);
+    // Foto: la de Pedidos online o, si no hay, la del producto de bodega vinculado (bid). Si falla, la caja sigue sin fotos.
+    const bids = activos.map((p: any) => p.bid).filter(Boolean);
+    const [{ data: fo }, { data: fb }] = await Promise.all([
+      db.from('pedidos_asadito_online').select('prod_id,imagen_url').not('imagen_url', 'is', null),
+      bids.length ? db.from('bodega_productos').select('id,imagen_url').in('id', bids) : Promise.resolve({ data: [] as any[] }),
+    ]);
+    const fotos = new Map<string, string>([...(fo ?? []).map((x: any) => [String(x.prod_id), x.imagen_url]), ...(fb ?? []).map((x: any) => ['b' + x.id, x.imagen_url])] as [string, string][]);
+    const productos = activos.map((p: any) => ({ id: p.id, name: p.name, price: p.price, img: fotos.get(String(p.id)) || fotos.get('b' + p.bid) || null }));
     return json({ ok: true, productos });
   }
 
