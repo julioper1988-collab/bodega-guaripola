@@ -144,6 +144,28 @@ Deno.serve(async (req) => {
       return json({ error: 'Formato de datos inválido.' }, 400);
     }
     const now = new Date().toISOString();
+    // Control de versión: 'base' es el updated_at que el dispositivo cargó.
+    // Si otro dispositivo guardó después, devolvemos 409 con lo actual para que el cliente lo fusione.
+    if ('base' in body) {
+      const base = body.base ? String(body.base) : null;
+      const conflicto = async () => {
+        const { data: cur } = await db.from('asaditos_v2_app_state').select('data,updated_at').eq('account_id', session.accountId).maybeSingle();
+        return json({ error: 'Otro dispositivo guardó antes.', data: cur?.data ?? null, updated_at: cur?.updated_at ?? null }, 409);
+      };
+      if (base) {
+        const { data: row, error } = await db.from('asaditos_v2_app_state')
+          .update({ data, updated_at: now })
+          .eq('account_id', session.accountId).eq('updated_at', base)
+          .select('account_id').maybeSingle();
+        if (error) return json({ error: 'No se pudo guardar.' }, 500);
+        if (!row) return await conflicto();
+        return json({ ok: true, updated_at: now });
+      }
+      const { error } = await db.from('asaditos_v2_app_state').insert({ account_id: session.accountId, data, updated_at: now });
+      if (error) return await conflicto();
+      return json({ ok: true, updated_at: now });
+    }
+    // Versión vieja de la app (sin 'base'): se mantiene por compatibilidad.
     const { error } = await db.from('asaditos_v2_app_state').upsert({
       account_id: session.accountId,
       data,
